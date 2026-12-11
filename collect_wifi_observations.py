@@ -11,8 +11,44 @@ import argparse, csv, time, uuid
 
 from scanner import select_wifi_interface
 
-FIELDS = ["SSID", "BSSID", "RSSI", "Frequency_MHz", "Channel", "Security",
-          "AP_Count", "Signal_Var", "Timestamp", "Session_ID", "Label", "label_source"]
+REQUIRED_METADATA_COLS = ("capture_session_id", "site_id", "label", "attack_type", "timestamp")
+VALID_LABELS = {"", "Legit", "Fake"}
+FIELDS = [
+    "SSID",
+    "BSSID",
+    "RSSI",
+    "Frequency_MHz",
+    "Channel",
+    "Security",
+    "AP_Count",
+    "Signal_Var",
+    "Timestamp",
+    "Session_ID",
+    "Label",
+    "label_source",
+    "capture_session_id",
+    "site_id",
+    "label",
+    "attack_type",
+    "timestamp",
+]
+
+
+def validate_observation_schema(rows: list[dict]) -> None:
+    """Enforce required Phase 1 capture metadata schema on collected rows."""
+    for idx, row in enumerate(rows):
+        for col in REQUIRED_METADATA_COLS:
+            if col not in row:
+                raise ValueError(f"Row {idx} missing required metadata column: {col}")
+        if not str(row.get("capture_session_id", "")).strip():
+            raise ValueError(f"Row {idx} has empty capture_session_id")
+        if not str(row.get("site_id", "")).strip():
+            raise ValueError(f"Row {idx} has empty site_id")
+        if not str(row.get("timestamp", "")).strip():
+            raise ValueError(f"Row {idx} has empty timestamp")
+        lbl = str(row.get("label", "")).strip()
+        if lbl not in VALID_LABELS:
+            raise ValueError(f"Row {idx} has invalid label={lbl!r}; expected Legit, Fake, or blank pre-annotation")
 
 
 def frequency_to_channel(freq):
@@ -26,10 +62,15 @@ def frequency_to_channel(freq):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--session", default="scan-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+    parser.add_argument("--site-id", required=True, help="Physical site identifier (e.g. campus_building_a) for multi-site evaluation.")
     parser.add_argument("--scans", type=int, default=5)
     parser.add_argument("--delay", type=float, default=2.5)
     parser.add_argument("--output", default="data/raw/wifi_observations.csv")
     args = parser.parse_args()
+    site_id = str(args.site_id).strip()
+    if not site_id:
+        raise SystemExit("ERROR: --site-id must be a non-empty site identifier.")
+    session_id = str(args.session).strip() or ("scan-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
     try:
         import pywifi
     except ImportError as exc:
@@ -58,10 +99,24 @@ def main():
             history[key].append(rssi)
             akm = getattr(net, "akm", [])
             security = "OPEN" if not akm else "WPA2_OR_OTHER"
-            observations.append({"SSID": ssid, "BSSID": bssid, "RSSI": rssi,
-                "Frequency_MHz": freq, "Channel": frequency_to_channel(freq),
-                "Security": security, "Timestamp": datetime.now(timezone.utc).isoformat(),
-                "Session_ID": args.session, "Label": "", "label_source": "unverified"})
+            ts_iso = datetime.now(timezone.utc).isoformat()
+            observations.append({
+                "SSID": ssid,
+                "BSSID": bssid,
+                "RSSI": rssi,
+                "Frequency_MHz": freq,
+                "Channel": frequency_to_channel(freq),
+                "Security": security,
+                "Timestamp": ts_iso,
+                "Session_ID": session_id,
+                "Label": "",
+                "label_source": "unverified",
+                "capture_session_id": session_id,
+                "site_id": site_id,
+                "label": "",
+                "attack_type": "",
+                "timestamp": ts_iso,
+            })
 
     # Keep the last observation per scan result and attach the session-level
     # signal variance and SSID-level AP count. No labels are inferred.
@@ -78,6 +133,7 @@ def main():
         mean = sum(signals) / len(signals)
         row["Signal_Var"] = sum((x - mean) ** 2 for x in signals) / len(signals) if len(signals) > 1 else 0.0
         rows.append(row)
+    validate_observation_schema(rows)
     with output.open("a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         if not existed: writer.writeheader()

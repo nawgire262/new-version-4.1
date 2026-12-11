@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\caption{Quantitative Comparison Against State-of-the-Art Wireless IDS and Rogue AP Frameworks}
+\label{tab:sota_matrix}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{p{3.1cm}p{3.4cm}p{3.0cm}p{2.9cm}p{3.3cm}p{2.4cm}p{1.8cm}}
+\toprule
+\textbf{Study} & \textbf{Dataset / Testbed} & \textbf{Features / Input} & \textbf{Core Model} & \textbf{Verified Metric} & \textbf{Hardware / Scope} & \textbf{XAI} \\
+\midrule
+Banakh et al. (2024)~\cite{banakh2024data} & Physical lab + generative (20,160 legit; 3.4M synth test) & RSSI distributions & KNN ($K=3$) & Acc 100.0\%, F1 100.0\%, FPR 0.0\% (lab) & Custom RSSI capture + passive & No \\
+Banakh (2026)~\cite{banakh2026iot} & Multi-session physical lab (6 antennas) & RSSI stats; nested LOBO CV & RF / KNN / CatBoost / MLP (10 models) & Acc 0.988 (95\% CI, 2000 bootstrap) & Multi-antenna testbed & No \\
+Chatzoglou et al. (2021/2022)~\cite{chatzoglou2021awid3,chatzoglou2022best} & AWID3 (802.11 management + application frames) & 16 802.11 header features & Extra Trees / LightGBM / Bagging & ET Acc 99.96\%, F1 99.52\% & Client-side, zero cloud/infra & No \\
+Chen et al. (2023)~\cite{chen2023bsiforest} & WSN Campus-CRS telemetry (27,066 rows) & Box-plot filtered ($1.5\times\mathrm{IQR}$) features & BS-iForest (fitness-weighted trees) & Acc 98.96\%, AUC 0.9890, F1 95.0\% & Edge / WSN nodes & No \\
+Moharam et al. (2025)~\cite{moharam2025realtime} & Local Wi-Fi traffic captures & Header metadata (no payload) & LSTM\_LR, GRU\_LR, RNN\_LR & Class Precision/Recall/F1 ($0.86$--$0.98$) & Local NodeMCU / admin monitor & Linear head \\
+Ahmad et al. (2025)~\cite{ahmad2025lightweight} & AWID3 (7 link-layer attacks; 1,046,692 test) & 16 802.11 features $\to$ 2D GAF & 2D-2L CNN (binary) / 1D-2L CNN & Binary Acc 99.93\%, F1 99.73\% ($48\,\mu$s/rec) & Ryzen 9 + RTX 3070 offline & No \\
+Tareef et al. (2025)~\cite{tareef2025wpa3} & WPA3-SAE / Transition Mode downgrade capture & Header + RSN downgrade features & MFST-DAD (Naive Bayes / ML) & Acc 99.8\% on WPA3 downgrade & Local ML evaluation & No \\
+Sadhana \& Raju (2026)~\cite{sadhana2026xai} & AWID-CLS-R balanced (45,265 test) & 74 802.11 features; balanced undersampling & 1D-CNN & Test Acc 99.03\%, Macro F1 0.992 ($<3$s/500) & Raspberry Pi 4 + Streamlit & GradientExplainer \\
+SentinelShield (Proposed) & Multi-site (\tbd{Phase 1}) + AWID3 + AWID2 & Multi-parameter (Beacon + RSSI/RAIM + Temporal + L2) & Stacked RF + KNN + BS-iForest $\to$ LR & Lab-sim F1 100.00 $\pm$ 0.00\%; field: \tbd{Phase 1 $\ge$3 sites} & Commodity NIC, 100\% local & Occlusion vs TreeSHAP \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

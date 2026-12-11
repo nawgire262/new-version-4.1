@@ -730,7 +730,7 @@ def build_excel_workbook():
         ("[5] Chen et al. (2023)", "An Anomaly Detection Method for Wireless Sensor Networks Based on the Improved Isolation Forest (BS-iForest)", "Applied Sciences (MDPI), vol. 13, no. 2, art. 702", "DOI: 10.3390/app13020702"),
         ("[6] Liu & Papadimitratos (2024)", "Position-based Rogue Access Point Detection (Gaussian Mixture RAIM)", "arXiv preprint / KTH Stockholm", "arXiv:2406.01927 [cs.CR]"),
         ("[7] Daldoul (2022)", "A Robust Certificate Management System to Prevent Evil Twin Attacks in IEEE 802.11 Networks", "Faculty of Sciences of Monastir, University of Monastir, Tunisia", "WLAN Security & 802.1X Certificate Pinning"),
-        ("[8] Indira & Sakthi (2020)", "A Hybrid Intrusion Detection System for SDWSN using Random Forest (RF) Machine Learning Approach", "IJACSA, vol. 11, no. 2, pp. 275–284", "DOI: 10.14569/IJACSA.2020.0110235"),
+        ("[8] Indira & Sakthi (2020)", "A Hybrid Intrusion Detection System for SDWSN using Random Forest (RF) Machine Learning Approach", "IJACSA, vol. 11, no. 2, pp. 275–284", "DOI: 10.14569/IJACSA.2020.0110236"),
         ("[9] Banakh, Piskozub, Opirskyy (2023)", "Devising a method for detecting 'Evil Twin' attacks on IEEE 802.11 networks with KNN classification model", "Eastern-European Journal of Enterprise Technologies, vol. 3, no. 9(123), pp. 20–32", "DOI: 10.15587/1729-4061.2023.282131"),
         ("[10] Ahmad et al. (2014)", "A RSSI-based rogue access point detection framework for Wi-Fi hotspots", "IEEE International Symposium on Telecommunication Technologies (ISTT)", "DOI: 10.1109/ISTT.2014.7238198")
     ]
@@ -763,6 +763,165 @@ def build_excel_workbook():
     wb.save(excel_path)
     print(f"[+] Saved Updated Excel Workbook: {excel_path}")
 
+def _tex_escape(val: object) -> str:
+    text = str(val or "")
+    for ch, rep in (("\\", "\\textbackslash{}"), ("&", "\\&"), ("%", "\\%"), ("_", "\\_"), ("#", "\\#")):
+        text = text.replace(ch, rep)
+    return text.replace("+/-", "$\\pm$")
+
+
+def export_latex_tables(results_dir: Path | None = None) -> list[Path]:
+    """Emit publication LaTeX table fragments strictly from verified CSV/CSV-gate outputs."""
+    res_dir = results_dir or (BASE_DIR / "results")
+    tables_dir = res_dir / "tables"
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+
+    # Check Phase 1 field capture status cleanly without fabricating data
+    clean_csv = BASE_DIR / "data" / "processed" / "clean_wifi_dataset.csv"
+    phase1_ready = False
+    if clean_csv.is_file() and clean_csv.stat().st_size > 0:
+        try:
+            cdf = pd.read_csv(clean_csv)
+            if not cdf.empty and "site_id" in cdf.columns and "Label" in cdf.columns:
+                sites = cdf["site_id"].dropna().astype(str).str.strip().nunique()
+                vc = cdf["Label"].value_counts()
+                phase1_ready = sites >= 3 and int(vc.get("Legit", 0)) >= 15 and int(vc.get("Fake", 0)) >= 15
+        except Exception:
+            phase1_ready = False
+
+    # 1. Table I: Quantitative SOTA Matrix (populated strictly from verified PDFs + benchmark CSVs)
+    ab_csv = res_dir / "ablation_metrics.csv"
+    sentinel_metric = "\\tbd{Run Phases 1--4}"
+    if ab_csv.is_file():
+        ab_df = pd.read_csv(ab_csv)
+        row_m6 = ab_df[(ab_df["scenario"] == "Standard_CV") & (ab_df["configuration"].str.contains("M6", na=False))]
+        if not row_m6.empty:
+            r0 = row_m6.iloc[0]
+            f1_s = _tex_escape(r0["f1_fmt"])
+            if phase1_ready:
+                sentinel_metric = f"F1 {f1_s}; verified 3+ site lab"
+            else:
+                sentinel_metric = f"Lab-sim F1 {f1_s}; field: \\tbd{{Phase 1 $\\ge$3 sites}}"
+
+    sota_rows = [
+        ("Banakh et al. (2024)~\\cite{banakh2024data}", "Physical lab + generative (20,160 legit; 3.4M synth test)", "RSSI distributions", "KNN ($K=3$)", "Acc 100.0\\%, F1 100.0\\%, FPR 0.0\\% (lab)", "Custom RSSI capture + passive", "No"),
+        ("Banakh (2026)~\\cite{banakh2026iot}", "Multi-session physical lab (6 antennas)", "RSSI stats; nested LOBO CV", "RF / KNN / CatBoost / MLP (10 models)", "Acc 0.988 (95\\% CI, 2000 bootstrap)", "Multi-antenna testbed", "No"),
+        ("Chatzoglou et al. (2021/2022)~\\cite{chatzoglou2021awid3,chatzoglou2022best}", "AWID3 (802.11 management + application frames)", "16 802.11 header features", "Extra Trees / LightGBM / Bagging", "ET Acc 99.96\\%, F1 99.52\\%", "Client-side, zero cloud/infra", "No"),
+        ("Chen et al. (2023)~\\cite{chen2023bsiforest}", "WSN Campus-CRS telemetry (27,066 rows)", "Box-plot filtered ($1.5\\times\\mathrm{IQR}$) features", "BS-iForest (fitness-weighted trees)", "Acc 98.96\\%, AUC 0.9890, F1 95.0\\%", "Edge / WSN nodes", "No"),
+        ("Moharam et al. (2025)~\\cite{moharam2025realtime}", "Local Wi-Fi traffic captures", "Header metadata (no payload)", "LSTM\\_LR, GRU\\_LR, RNN\\_LR", "Class Precision/Recall/F1 ($0.86$--$0.98$)", "Local NodeMCU / admin monitor", "Linear head"),
+        ("Ahmad et al. (2025)~\\cite{ahmad2025lightweight}", "AWID3 (7 link-layer attacks; 1,046,692 test)", "16 802.11 features $\\to$ 2D GAF", "2D-2L CNN (binary) / 1D-2L CNN", "Binary Acc 99.93\\%, F1 99.73\\% ($48\\,\\mu$s/rec)", "Ryzen 9 + RTX 3070 offline", "No"),
+        ("Tareef et al. (2025)~\\cite{tareef2025wpa3}", "WPA3-SAE / Transition Mode downgrade capture", "Header + RSN downgrade features", "MFST-DAD (Naive Bayes / ML)", "Acc 99.8\\% on WPA3 downgrade", "Local ML evaluation", "No"),
+        ("Sadhana \\& Raju (2026)~\\cite{sadhana2026xai}", "AWID-CLS-R balanced (45,265 test)", "74 802.11 features; balanced undersampling", "1D-CNN", "Test Acc 99.03\\%, Macro F1 0.992 ($<3$s/500)", "Raspberry Pi 4 + Streamlit", "GradientExplainer"),
+        ("SentinelShield (Proposed)", "Multi-site (\\tbd{Phase 1}) + AWID3 + AWID2", "Multi-parameter (Beacon + RSSI/RAIM + Temporal + L2)", "Stacked RF + KNN + BS-iForest $\\to$ LR", sentinel_metric, "Commodity NIC, 100\\% local", "Occlusion vs TreeSHAP"),
+    ]
+    sota_lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\caption{Quantitative Comparison Against State-of-the-Art Wireless IDS and Rogue AP Frameworks}",
+        "\\label{tab:sota_matrix}",
+        "\\resizebox{\\textwidth}{!}{%",
+        "\\begin{tabular}{p{3.1cm}p{3.4cm}p{3.0cm}p{2.9cm}p{3.3cm}p{2.4cm}p{1.8cm}}",
+        "\\toprule",
+        "\\textbf{Study} & \\textbf{Dataset / Testbed} & \\textbf{Features / Input} & \\textbf{Core Model} & \\textbf{Verified Metric} & \\textbf{Hardware / Scope} & \\textbf{XAI} \\\\",
+        "\\midrule",
+    ]
+    for row in sota_rows:
+        sota_lines.append(" & ".join(row) + " \\\\")
+    sota_lines.extend(["\\bottomrule", "\\end{tabular}%", "}", "\\end{table*}"])
+    sota_path = tables_dir / "sota_matrix.tex"
+    sota_path.write_text("\n".join(sota_lines) + "\n", encoding="utf-8")
+    written.append(sota_path)
+
+    # 2. Ablation table from results/ablation_metrics.csv
+    ab_lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\caption{Feature and Model Ablation Summary (Leakage-Free Cross-Validation)}",
+        "\\label{tab:ablation}",
+        "\\begin{tabular}{llccccc}",
+        "\\toprule",
+        "\\textbf{Scenario} & \\textbf{Configuration} & \\textbf{Accuracy} & \\textbf{Precision} & \\textbf{Recall} & \\textbf{F1-Score} & \\textbf{FPR} \\\\",
+        "\\midrule",
+    ]
+    if ab_csv.is_file():
+        ab_df = pd.read_csv(ab_csv)
+        key_scenarios = ("Standard_CV", "Beacon_Padding_Evasion", "Leave_One_Attack_Out", "Multipath_Noise_10.0dBm")
+        sub = ab_df[ab_df["scenario"].isin(key_scenarios)]
+        for _, r in sub.iterrows():
+            ab_lines.append(
+                f"{_tex_escape(r['scenario'])} & {_tex_escape(r['configuration'])} & "
+                f"{_tex_escape(r['accuracy_fmt'])} & {_tex_escape(r['precision_fmt'])} & "
+                f"{_tex_escape(r['recall_fmt'])} & {_tex_escape(r['f1_fmt'])} & {_tex_escape(r['fpr_fmt'])} \\\\"
+            )
+    else:
+        ab_lines.append("\\multicolumn{7}{c}{\\tbd{Run ablation\\_study.py to populate ablation table}} \\\\")
+    ab_lines.extend(["\\bottomrule", "\\end{tabular}", "\\end{table*}"])
+    ab_path = tables_dir / "ablation.tex"
+    ab_path.write_text("\n".join(ab_lines) + "\n", encoding="utf-8")
+    written.append(ab_path)
+
+    # 3. AWID3 + AWID2 table from results/awid3_validation_metrics.csv
+    awid_csv = res_dir / "awid3_validation_metrics.csv"
+    awid_lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\caption{Public Benchmark Evaluation on 802.11 Management-Frame Metadata (AWID3 and AWID2)}",
+        "\\label{tab:awid_benchmark}",
+        "\\begin{tabular}{llcccccc}",
+        "\\toprule",
+        "\\textbf{Dataset} & \\textbf{Configuration} & \\textbf{Accuracy} & \\textbf{F1-Score} & \\textbf{PR-AUC} & \\textbf{MCC} & \\textbf{ROC-AUC} & \\textbf{Latency (ms)} \\\\",
+        "\\midrule",
+    ]
+    if awid_csv.is_file():
+        aw_df = pd.read_csv(awid_csv)
+        for _, r in aw_df.iterrows():
+            pr_auc = _tex_escape(r.get("pr_auc_fmt", r.get("pr_auc_mean", "--")))
+            mcc = _tex_escape(r.get("mcc_fmt", r.get("mcc_mean", "--")))
+            lat = _tex_escape(r.get("inference_ms", "--"))
+            awid_lines.append(
+                f"{_tex_escape(r.get('scenario', 'AWID'))} & {_tex_escape(r['configuration'])} & "
+                f"{_tex_escape(r['accuracy_fmt'])} & {_tex_escape(r['f1_fmt'])} & "
+                f"{pr_auc} & {mcc} & {_tex_escape(r['roc_auc_fmt'])} & {lat} \\\\"
+            )
+    else:
+        awid_lines.append("\\multicolumn{8}{c}{\\tbd{Run validate\\_awid3.py for AWID3 and AWID2 metrics}} \\\\")
+    awid_lines.extend(["\\bottomrule", "\\end{tabular}", "\\end{table*}"])
+    awid_path = tables_dir / "awid3.tex"
+    awid_path.write_text("\n".join(awid_lines) + "\n", encoding="utf-8")
+    written.append(awid_path)
+
+    # 4. Latency & footprint table from results/latency_footprint.csv
+    lat_csv = res_dir / "latency_footprint.csv"
+    lat_lines = [
+        "\\begin{table}[t]",
+        "\\centering",
+        "\\caption{Runtime Latency, Memory Footprint, and Scaling Across AP Densities}",
+        "\\label{tab:latency}",
+        "\\begin{tabular}{lcccc}",
+        "\\toprule",
+        "\\textbf{AP Density / Mode} & \\textbf{p50 (ms)} & \\textbf{p95 (ms)} & \\textbf{p99 (ms)} & \\textbf{RAM (MB)} \\\\",
+        "\\midrule",
+    ]
+    if lat_csv.is_file():
+        ldf = pd.read_csv(lat_csv)
+        for _, r in ldf.iterrows():
+            mode = r.get("profile", r.get("mode", f"{int(r.get('trials', 200))} trials"))
+            p50 = r.get("p50_ms", r.get("ml_inference_mean_ms", "--"))
+            p95 = r.get("p95_ms", r.get("ml_inference_p95_ms", "--"))
+            p99 = r.get("p99_ms", r.get("total_combined_p95_ms", "--"))
+            ram = r.get("peak_ram_mb", r.get("loaded_ram_footprint_mb", "--"))
+            lat_lines.append(f"{_tex_escape(mode)} & {p50} & {p95} & {p99} & {ram} \\\\")
+    else:
+        lat_lines.append("\\multicolumn{5}{c}{\\tbd{Run performance\\_benchmark.py}} \\\\")
+    lat_lines.extend(["\\bottomrule", "\\end{tabular}", "\\end{table}"])
+    lat_path = tables_dir / "latency.tex"
+    lat_path.write_text("\n".join(lat_lines) + "\n", encoding="utf-8")
+    written.append(lat_path)
+
+    return written
+
+
 def main():
     print("=" * 60)
     print("Regenerating Assets with Complete Set of User-Uploaded Papers")
@@ -772,6 +931,9 @@ def main():
     generate_figure_8_4_2_multi_paper_line_comparison()
     generate_figure_8_4_3_model_ablation()
     build_excel_workbook()
+    tex_paths = export_latex_tables()
+    for tp in tex_paths:
+        print(f"[+] Saved LaTeX Table Fragment: {tp}")
     print("\nAll assets regenerated successfully in:", OUTPUT_DIR)
 
 if __name__ == "__main__":

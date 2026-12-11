@@ -32,6 +32,35 @@ def extract_beacon_frame_size(packet):
     return None
 
 
+ENCRYPTION_OVERHEAD_BYTES = {
+    "OPEN": 0,
+    "NONE": 0,
+    "WEP": 8,
+    "TKIP": 20,
+    "WPA": 20,
+    "CCMP": 16,
+    "AES": 16,
+    "WPA2": 16,
+    "WPA2-PSK": 16,
+    "WPA3": 16,
+    "WPA3-SAE": 16,
+}
+
+
+def normalize_frame_length(raw_len, encryption="OPEN", is_encrypted=False):
+    """Subtract 802.11 cipher/IV/ICV/MIC overhead (WEP=8B, TKIP=20B, CCMP=16B, Open=0B)."""
+    if raw_len is None:
+        return None
+    val = float(raw_len)
+    if not is_encrypted and str(encryption or "OPEN").upper() in {"OPEN", "NONE"}:
+        return round(max(0.0, val), 2)
+    key = str(encryption or "OPEN").strip().upper()
+    overhead = ENCRYPTION_OVERHEAD_BYTES.get(key)
+    if overhead is None:
+        overhead = 16 if ("CCMP" in key or "WPA2" in key or "WPA3" in key) else 20 if ("TKIP" in key or "WPA" in key) else 8 if "WEP" in key else 0
+    return round(max(0.0, val - overhead), 2)
+
+
 def compute_sequence_delta(prev_seq, curr_seq):
     """Compute modulo-4096 IEEE 802.11 sequence-number gap (delta SC)."""
     if prev_seq is None or curr_seq is None:
@@ -90,9 +119,13 @@ def _process_packet(packet):
     if packet.haslayer(RadioTap) and hasattr(packet.getlayer(RadioTap), 'dBm_AntSignal'):
         rssi = packet.dBm_AntSignal
 
-    sc_raw = getattr(dot11, "SC", None)
+    seq_raw = getattr(dot11, "SC", None)
     seq_num = ((int(sc_raw) >> 4) & 0xFFF) if sc_raw is not None else None
+    fc_field = int(getattr(dot11, "FCfield", 0) or 0)
+    is_protected = bool(fc_field & 0x40)
     beacon_meta = extract_beacon_metadata(packet) if (frame_type == 0 and subtype == 8) else {}
+    raw_len = len(bytes(dot11)) if hasattr(dot11, "__bytes__") else len(packet)
+    enc_label = "WPA3" if beacon_meta.get("wpa3_sae_present") else ("WPA2" if (beacon_meta.get("wpa2_psk_present") or is_protected) else "OPEN")
     record = {
         'SSID': dot11.info.decode(errors='ignore') if hasattr(dot11, 'info') else None,
         'BSSID': dot11.addr3,
@@ -104,6 +137,7 @@ def _process_packet(packet):
         'SeqNum': seq_num,
         'Deauth': int(frame_type == 0 and subtype == 12),
         'BFS': beacon_meta.get('bfs'),
+        'NormalizedFrameLen': normalize_frame_length(raw_len, encryption=enc_label, is_encrypted=is_protected),
         'BeaconInterval': beacon_meta.get('beacon_interval'),
         'SupportedRates': beacon_meta.get('supported_rates_count', 0),
         'CipherSuites': beacon_meta.get('cipher_suites_count', 0),

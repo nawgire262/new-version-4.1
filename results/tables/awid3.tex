@@ -1,0 +1,23 @@
+\begin{table*}[t]
+\centering
+\caption{Public Benchmark Evaluation on 802.11 Management-Frame Metadata (AWID3 and AWID2)}
+\label{tab:awid_benchmark}
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Dataset} & \textbf{Configuration} & \textbf{Accuracy} & \textbf{F1-Score} & \textbf{PR-AUC} & \textbf{MCC} & \textbf{ROC-AUC} & \textbf{Latency (ms)} \\
+\midrule
+AWID3\_Mgmt\_Only & F0 (BFS < TSV) & 94.17 $\pm$ 4.01\% & 93.65 $\pm$ 4.47\% & 0.9698 $\pm$ 0.0258 & 0.8913 $\pm$ 0.0734 & 0.9564 $\pm$ 0.0376 & 0.5538 \\
+AWID3\_Mgmt\_Only & Core 5-Feature Stack (M5) & 90.83 $\pm$ 7.88\% & 91.12 $\pm$ 7.10\% & 0.9690 $\pm$ 0.0369 & 0.8296 $\pm$ 0.1424 & 0.9724 $\pm$ 0.0254 & 0.6303 \\
+AWID3\_Mgmt\_Only & F4 (A+B+C) + M5 (Stack) & 99.17 $\pm$ 1.14\% & 99.18 $\pm$ 1.12\% & 1.0000 $\pm$ 0.0000 & 0.9837 $\pm$ 0.0224 & 1.0000 $\pm$ 0.0000 & 0.6044 \\
+AWID3\_Mgmt\_Only & F5 (All A-D) + M6 (Full SentinelShield) & 99.58 $\pm$ 0.93\% & 99.57 $\pm$ 0.95\% & 1.0000 $\pm$ 0.0000 & 0.9918 $\pm$ 0.0183 & 1.0000 $\pm$ 0.0000 & 0.7208 \\
+AWID3\_Mgmt\_Only & F5 (All A-D) + M7 (XGBoost) & 99.17 $\pm$ 1.14\% & 99.17 $\pm$ 1.14\% & 1.0000 $\pm$ 0.0000 & 0.9837 $\pm$ 0.0224 & 1.0000 $\pm$ 0.0000 & 0.0802 \\
+AWID3\_Mgmt\_Only & F5 (All A-D) + M9 (XGB+BS-iF Full) & 99.58 $\pm$ 0.93\% & 99.59 $\pm$ 0.91\% & 1.0000 $\pm$ 0.0000 & 0.9918 $\pm$ 0.0183 & 1.0000 $\pm$ 0.0000 & 0.8152 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & F0 (BFS < TSV) & 95.00 $\pm$ 3.78\% & 94.60 $\pm$ 4.24\% & 0.9654 $\pm$ 0.0309 & 0.9062 $\pm$ 0.0691 & 0.9497 $\pm$ 0.0472 & 0.4715 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & Core 5-Feature Stack (M5) & 89.58 $\pm$ 5.31\% & 89.70 $\pm$ 5.12\% & 0.9497 $\pm$ 0.0421 & 0.7957 $\pm$ 0.1045 & 0.9542 $\pm$ 0.0330 & 0.5428 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & F4 (A+B+C) + M5 (Stack) & 96.67 $\pm$ 3.16\% & 96.70 $\pm$ 3.15\% & 0.9892 $\pm$ 0.0129 & 0.9343 $\pm$ 0.0626 & 0.9885 $\pm$ 0.0130 & 0.5667 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & F5 (All A-D) + M6 (Full SentinelShield) & 97.92 $\pm$ 1.47\% & 97.94 $\pm$ 1.42\% & 0.9972 $\pm$ 0.0062 & 0.9595 $\pm$ 0.0283 & 0.9958 $\pm$ 0.0093 & 0.6887 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & F5 (All A-D) + M7 (XGBoost) & 97.08 $\pm$ 1.14\% & 97.07 $\pm$ 1.22\% & 0.9988 $\pm$ 0.0027 & 0.9428 $\pm$ 0.0224 & 0.9986 $\pm$ 0.0031 & 0.0726 \\
+AWID2 (AWID-CLS-R)\_Mgmt\_Only & F5 (All A-D) + M9 (XGB+BS-iF Full) & 97.92 $\pm$ 1.47\% & 97.92 $\pm$ 1.47\% & 0.9972 $\pm$ 0.0062 & 0.9588 $\pm$ 0.0295 & 0.9958 $\pm$ 0.0093 & 0.7182 \\
+\bottomrule
+\end{tabular}
+\end{table*}

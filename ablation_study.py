@@ -31,17 +31,29 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.cluster import KMeans
-from sklearn.ensemble import HistGradientBoostingClassifier, IsolationForest, RandomForestClassifier
+from sklearn.ensemble import (
+    GradientBoostingClassifier,
+    HistGradientBoostingClassifier,
+    IsolationForest,
+    RandomForestClassifier,
+)
+from sklearn.feature_selection import RFE
 from sklearn.linear_model import LogisticRegression
+from sklearn.neural_network import MLPClassifier
+from sklearn.svm import SVC
+from anomaly_detector import HybridIForestLOF
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     confusion_matrix,
     f1_score,
+    matthews_corrcoef,
     precision_score,
     recall_score,
     roc_auc_score,
+    roc_curve,
 )
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import GroupKFold, StratifiedGroupKFold, StratifiedKFold
 from sklearn.neighbors import KNeighborsClassifier, NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
@@ -257,9 +269,11 @@ def build_ablation_dataset(seed: int = 42) -> pd.DataFrame:
         seq_delta = int(rng.integers(6, 32)) if rng.random() < 0.07 else int(rng.integers(1, 5))
         drift = float(np.clip(abs(rng.normal(0.65 * math.sqrt(max(sig_var, 0.1)), 1.4)), 0.2, 12.5))
 
+        sess_id = str(row.get("capture_session_id") or row.get("Session_ID") or f"sess_legit_{idx // 10}").strip()
         records.append({
             "SSID": ssid,
             "BSSID": bssid,
+            "capture_session_id": sess_id,
             "RSSI": rssi,
             "Channel": ch,
             "Security": sec,
@@ -391,9 +405,11 @@ def build_ablation_dataset(seed: int = 42) -> pd.DataFrame:
                 seq_delta = int(rng.integers(45, 165))
                 bfs = int(np.clip(rng.normal(118, 28), 76, 185))
 
+            sess_id = f"sess_{attack_type}_{j // 3}"
             records.append({
                 "SSID": str(t_row["SSID"]),
                 "BSSID": bssid,
+                "capture_session_id": sess_id,
                 "RSSI": rssi,
                 "Channel": ch,
                 "Security": sec,
@@ -412,9 +428,44 @@ def build_ablation_dataset(seed: int = 42) -> pd.DataFrame:
             })
 
     full_df = pd.DataFrame(records).reset_index(drop=True)
+    full_df["group_key"] = full_df["BSSID"].astype(str) + "::" + full_df["capture_session_id"].astype(str)
     # Precompute static non-leaky physical scores; train-fold config mismatch is computed per fold
     _enrich_group_features(full_df, analyzer)
     return full_df
+
+
+def get_cv_groups(df: pd.DataFrame) -> np.ndarray:
+    """Return canonical (BSSID, capture_session_id) group keys for leakage-free GroupKFold."""
+    if "group_key" in df.columns:
+        return df["group_key"].astype(str).to_numpy()
+    sess = df["capture_session_id"].astype(str) if "capture_session_id" in df.columns else pd.Series(["s0"] * len(df))
+    bssid = df["BSSID"].astype(str) if "BSSID" in df.columns else pd.Series([f"b{i}" for i in range(len(df))])
+    return (bssid + "::" + sess).to_numpy()
+
+
+def make_group_cv_splits(df: pd.DataFrame, n_splits: int = 5) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Build StratifiedGroupKFold/GroupKFold splits grouped by (BSSID, capture_session_id) and assert zero overlap."""
+    groups = get_cv_groups(df)
+    y_all = (df["Label"] == "Fake").to_numpy(dtype=int)
+    n_groups = len(np.unique(groups))
+    k = max(2, min(n_splits, n_groups))
+    try:
+        pos_groups = len(np.unique(groups[y_all == 1]))
+        neg_groups = len(np.unique(groups[y_all == 0]))
+        k_strat = max(2, min(k, pos_groups, neg_groups))
+        splitter = StratifiedGroupKFold(n_splits=k_strat)
+        raw_splits = list(splitter.split(df, y_all, groups=groups))
+    except Exception:
+        splitter = GroupKFold(n_splits=k)
+        raw_splits = list(splitter.split(df, y_all, groups=groups))
+    splits: list[tuple[np.ndarray, np.ndarray]] = []
+    for tr_idx, te_idx in raw_splits:
+        tr_g = set(groups[tr_idx])
+        te_g = set(groups[te_idx])
+        if not tr_g.isdisjoint(te_g):
+            raise AssertionError("GroupKFold leakage detected across train/test boundaries!")
+        splits.append((tr_idx, te_idx))
+    return splits
 
 
 def _enrich_group_features(df: pd.DataFrame, analyzer: AdvancedThreatAnalyzer) -> None:
@@ -553,6 +604,28 @@ def _make_xgb_classifier(seed: int = 42) -> tuple[Any, str]:
         ), "sklearn_HistGradientBoosting"
 
 
+def _make_lgbm_classifier(seed: int = 42) -> tuple[Any, str]:
+    """Return LGBMClassifier if installed, else scikit-learn GradientBoostingClassifier."""
+    try:
+        from lightgbm import LGBMClassifier  # type: ignore
+
+        return LGBMClassifier(
+            n_estimators=150,
+            max_depth=6,
+            learning_rate=0.08,
+            random_state=seed,
+            n_jobs=1,
+            verbose=-1,
+        ), "lightgbm_LGBMClassifier"
+    except Exception:
+        return GradientBoostingClassifier(
+            n_estimators=120,
+            max_depth=4,
+            learning_rate=0.08,
+            random_state=seed,
+        ), "sklearn_GradientBoosting"
+
+
 def _fit_bs_iforest(X_legit_sc: np.ndarray, seed: int = 42, n_estimators: int = 150) -> IsolationForest:
     """Chen et al. (2023) Box-Plot Sampled Isolation Forest (BS-iForest) strictly on Legit rows."""
     if len(X_legit_sc) >= 12:
@@ -575,17 +648,43 @@ def _fit_bs_iforest(X_legit_sc: np.ndarray, seed: int = 42, n_estimators: int = 
     return bs_iso
 
 
+def _safe_pos_prob(clf: Any, X: np.ndarray) -> np.ndarray:
+    probs = clf.predict_proba(X)
+    if probs.shape[1] == 2:
+        return probs[:, 1]
+    cls_val = float(clf.classes_[0]) if hasattr(clf, "classes_") and len(clf.classes_) else 0.0
+    return np.full(len(X), cls_val, dtype=float)
+
+
 def _fit_variant(
     train_df: pd.DataFrame,
     feature_cols: list[str],
     variant: str,
     seed: int = 42,
+    sampling_mode: str = "smote",
 ):
-    """Fit M1..M9 strictly on train_df (with in-fold K-Means SMOTE) and return a predictor callable."""
+    """Fit M1..M9 strictly on train_df (grouped inner CV + in-fold resampling) and return a predictor callable."""
     X_tr_orig = train_df[feature_cols].to_numpy(dtype=float)
     y_tr_orig = (train_df["Label"] == "Fake").to_numpy(dtype=int)
+    rng = np.random.default_rng(seed)
 
-    X_tr_bal, y_tr_bal, smote_mode = apply_kmeans_smote(X_tr_orig, y_tr_orig, random_state=seed)
+    if sampling_mode == "class_weight":
+        X_tr_bal, y_tr_bal, smote_mode = X_tr_orig.copy(), y_tr_orig.copy(), "class_weight_balanced"
+    elif sampling_mode == "undersample":
+        pos_idx = np.where(y_tr_orig == 1)[0]
+        neg_idx = np.where(y_tr_orig == 0)[0]
+        if len(pos_idx) > 0 and len(neg_idx) > len(pos_idx):
+            keep_neg = rng.choice(neg_idx, size=len(pos_idx), replace=False)
+            keep = np.sort(np.concatenate([pos_idx, keep_neg]))
+            X_tr_bal, y_tr_bal = X_tr_orig[keep], y_tr_orig[keep]
+        else:
+            X_tr_bal, y_tr_bal = X_tr_orig.copy(), y_tr_orig.copy()
+        smote_mode = "random_undersampling"
+    else:
+        X_tr_bal, y_tr_bal, smote_mode = apply_kmeans_smote(X_tr_orig, y_tr_orig, random_state=seed)
+
+    rf_cw = "balanced" if sampling_mode == "class_weight" else None
+    lr_cw = "balanced" if sampling_mode == "class_weight" else None
     scaler = StandardScaler()
     X_tr_bal_sc = scaler.fit_transform(X_tr_bal)
     X_tr_orig_sc = scaler.transform(X_tr_orig)
@@ -593,7 +692,7 @@ def _fit_variant(
     diag = {"smote_mode": smote_mode, "train_orig": len(X_tr_orig), "train_balanced": len(X_tr_bal)}
 
     if variant == "M1":
-        rf = RandomForestClassifier(n_estimators=150, max_depth=10, random_state=seed, n_jobs=1)
+        rf = RandomForestClassifier(n_estimators=150, max_depth=10, class_weight=rf_cw, random_state=seed, n_jobs=1)
         rf.fit(X_tr_bal_sc, y_tr_bal)
         def _pred_m1(test_df: pd.DataFrame):
             probs = rf.predict_proba(scaler.transform(test_df[feature_cols].to_numpy(dtype=float)))[:, 1]
@@ -650,47 +749,108 @@ def _fit_variant(
             return preds, probs, diag
         return _pred_m8
 
+    if variant == "M10":  # SVM (RBF) baseline
+        svm = SVC(kernel="rbf", C=2.0, probability=True, class_weight="balanced", random_state=seed)
+        svm.fit(X_tr_bal_sc, y_tr_bal)
+        def _pred_m10(test_df: pd.DataFrame):
+            X_te_sc = scaler.transform(test_df[feature_cols].to_numpy(dtype=float))
+            probs = _safe_pos_prob(svm, X_te_sc)
+            return (probs >= 0.5).astype(int), probs, diag
+        return _pred_m10
+
+    if variant == "M11":  # Lightweight MLP baseline
+        mlp = MLPClassifier(hidden_layer_sizes=(48, 24), max_iter=250, early_stopping=True, random_state=seed)
+        mlp.fit(X_tr_bal_sc, y_tr_bal)
+        def _pred_m11(test_df: pd.DataFrame):
+            X_te_sc = scaler.transform(test_df[feature_cols].to_numpy(dtype=float))
+            probs = _safe_pos_prob(mlp, X_te_sc)
+            return (probs >= 0.5).astype(int), probs, diag
+        return _pred_m11
+
+    if variant == "M12":  # LightGBM (or GradientBoosting fallback) baseline
+        lgbm, lgbm_backend = _make_lgbm_classifier(seed=seed)
+        diag["lgbm_backend"] = lgbm_backend
+        lgbm.fit(X_tr_bal_sc, y_tr_bal)
+        def _pred_m12(test_df: pd.DataFrame):
+            X_te_sc = scaler.transform(test_df[feature_cols].to_numpy(dtype=float))
+            probs = _safe_pos_prob(lgbm, X_te_sc)
+            return (probs >= 0.5).astype(int), probs, diag
+        return _pred_m12
+
+    if variant == "M13":  # iForest + LOF hybrid anomaly detector
+        hyb_anom = HybridIForestLOF(n_estimators=150, n_neighbors=15, random_state=seed)
+        hyb_anom.fit(X_tr_orig_sc[legit_mask_orig])
+        def _pred_m13(test_df: pd.DataFrame):
+            X_te_sc = scaler.transform(test_df[feature_cols].to_numpy(dtype=float))
+            scores = -hyb_anom.decision_function(X_te_sc)
+            probs = 1.0 / (1.0 + np.exp(-scores * 5.0))
+            preds = (hyb_anom.predict(X_te_sc) == -1).astype(int)
+            return preds, probs, diag
+        return _pred_m13
+
     # M5, M6 & M9: Full Stacking Ensemble (M5/M6: RF+KNN+IF, M9: RF+KNN+XGBoost+BS-iForest)
     use_xgb_bs = variant == "M9"
-    inner_cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
+    tr_groups = get_cv_groups(train_df)
+    pos_g = len(np.unique(tr_groups[y_tr_orig == 1]))
+    neg_g = len(np.unique(tr_groups[y_tr_orig == 0]))
+    n_inner = max(2, min(3, pos_g, neg_g))
+    try:
+        inner_cv = StratifiedGroupKFold(n_splits=n_inner)
+        inner_splits = list(inner_cv.split(X_tr_orig, y_tr_orig, groups=tr_groups))
+    except Exception:
+        inner_cv = GroupKFold(n_splits=max(2, min(3, len(np.unique(tr_groups)))))
+        inner_splits = list(inner_cv.split(X_tr_orig, y_tr_orig, groups=tr_groups))
     oof_rf = np.zeros(len(X_tr_orig), dtype=float)
     oof_knn = np.zeros(len(X_tr_orig), dtype=float)
     oof_iso = np.zeros(len(X_tr_orig), dtype=float)
     oof_xgb = np.zeros(len(X_tr_orig), dtype=float)
 
-    for itr, ival in inner_cv.split(X_tr_orig, y_tr_orig):
-        Xi_bal, yi_bal, _ = apply_kmeans_smote(X_tr_orig[itr], y_tr_orig[itr], random_state=seed)
+    for itr, ival in inner_splits:
+        if sampling_mode == "class_weight":
+            Xi_bal, yi_bal = X_tr_orig[itr], y_tr_orig[itr]
+        elif sampling_mode == "undersample":
+            pi = np.where(y_tr_orig[itr] == 1)[0]
+            ni = np.where(y_tr_orig[itr] == 0)[0]
+            if len(pi) > 0 and len(ni) > len(pi):
+                sel = np.sort(np.concatenate([pi, rng.choice(ni, size=len(pi), replace=False)]))
+                Xi_bal, yi_bal = X_tr_orig[itr][sel], y_tr_orig[itr][sel]
+            else:
+                Xi_bal, yi_bal = X_tr_orig[itr], y_tr_orig[itr]
+        else:
+            Xi_bal, yi_bal, _ = apply_kmeans_smote(X_tr_orig[itr], y_tr_orig[itr], random_state=seed)
         in_sc = StandardScaler()
         Xi_bal_sc = in_sc.fit_transform(Xi_bal)
         Xi_orig_sc = in_sc.transform(X_tr_orig[itr])
         Xi_val_sc = in_sc.transform(X_tr_orig[ival])
 
-        rf_i = RandomForestClassifier(n_estimators=80, max_depth=10, random_state=seed, n_jobs=1)
+        rf_i = RandomForestClassifier(n_estimators=80, max_depth=10, class_weight=rf_cw, random_state=seed, n_jobs=1)
         rf_i.fit(Xi_bal_sc, yi_bal)
-        oof_rf[ival] = rf_i.predict_proba(Xi_val_sc)[:, 1]
+        oof_rf[ival] = _safe_pos_prob(rf_i, Xi_val_sc)
 
         knn_i = KNeighborsClassifier(n_neighbors=min(5, len(Xi_bal_sc)))
         knn_i.fit(Xi_bal_sc, yi_bal)
-        oof_knn[ival] = knn_i.predict_proba(Xi_val_sc)[:, 1]
+        oof_knn[ival] = _safe_pos_prob(knn_i, Xi_val_sc)
 
         if use_xgb_bs:
             xgb_i, _ = _make_xgb_classifier(seed=seed)
             xgb_i.fit(Xi_bal_sc, yi_bal)
-            oof_xgb[ival] = xgb_i.predict_proba(Xi_val_sc)[:, 1]
-            iso_i = _fit_bs_iforest(Xi_orig_sc[y_tr_orig[itr] == 0], seed=seed, n_estimators=80)
+            oof_xgb[ival] = _safe_pos_prob(xgb_i, Xi_val_sc)
+            legit_in = Xi_orig_sc[y_tr_orig[itr] == 0]
+            iso_i = _fit_bs_iforest(legit_in if len(legit_in) else Xi_orig_sc, seed=seed, n_estimators=80)
         else:
+            legit_in = Xi_orig_sc[y_tr_orig[itr] == 0]
             iso_i = IsolationForest(n_estimators=80, contamination="auto", random_state=seed, n_jobs=1)
-            iso_i.fit(Xi_orig_sc[y_tr_orig[itr] == 0])
+            iso_i.fit(legit_in if len(legit_in) else Xi_orig_sc)
         oof_iso[ival] = -iso_i.decision_function(Xi_val_sc)
 
     meta_cols = [oof_rf, oof_knn, oof_xgb, oof_iso] if use_xgb_bs else [oof_rf, oof_knn, oof_iso]
     meta_tr = np.column_stack(meta_cols)
     meta_scaler = StandardScaler()
     meta_tr_sc = meta_scaler.fit_transform(meta_tr)
-    meta_lr = LogisticRegression(random_state=seed, max_iter=1000)
+    meta_lr = LogisticRegression(random_state=seed, max_iter=1000, class_weight=lr_cw)
     meta_lr.fit(meta_tr_sc, y_tr_orig)
 
-    rf_full = RandomForestClassifier(n_estimators=150, max_depth=10, random_state=seed, n_jobs=1)
+    rf_full = RandomForestClassifier(n_estimators=150, max_depth=10, class_weight=rf_cw, random_state=seed, n_jobs=1)
     rf_full.fit(X_tr_bal_sc, y_tr_bal)
     knn_full = KNeighborsClassifier(n_neighbors=min(5, len(X_tr_bal_sc)))
     knn_full.fit(X_tr_bal_sc, y_tr_bal)
@@ -756,9 +916,10 @@ def _fit_and_predict_variant(
     feature_cols: list[str],
     variant: str,
     seed: int = 42,
+    sampling_mode: str = "smote",
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Train M1..M6 strictly on train_df (with in-fold K-Means SMOTE) and score test_df."""
-    predictor = _fit_variant(train_df, feature_cols, variant, seed=seed)
+    """Train M1..M9 strictly on train_df (with in-fold resampling) and score test_df."""
+    predictor = _fit_variant(train_df, feature_cols, variant, seed=seed, sampling_mode=sampling_mode)
     return predictor(test_df)
 
 
@@ -807,24 +968,47 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.ndarray) 
         auc = float(roc_auc_score(y_true, y_prob)) if len(np.unique(y_true)) == 2 else 0.5
     except ValueError:
         auc = 0.5
+    try:
+        pr_auc = float(average_precision_score(y_true, y_prob)) if len(np.unique(y_true)) == 2 else float(np.mean(y_true))
+    except ValueError:
+        pr_auc = 0.0
+    try:
+        mcc = float(matthews_corrcoef(y_true, y_pred)) if len(np.unique(y_true)) == 2 else 0.0
+    except ValueError:
+        mcc = 0.0
+    try:
+        if len(np.unique(y_true)) == 2:
+            fpr_arr, tpr_arr, _ = roc_curve(y_true, y_prob)
+            hits = fpr_arr[tpr_arr >= 0.95]
+            fpr_at_95 = float(hits[0]) if len(hits) else 1.0
+        else:
+            fpr_at_95 = 0.0
+    except ValueError:
+        fpr_at_95 = 1.0
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "precision": float(precision_score(y_true, y_pred, zero_division=0)),
         "recall": float(recall_score(y_true, y_pred, zero_division=0)),
         "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+        "pr_auc": pr_auc,
+        "mcc": mcc,
         "roc_auc": auc,
         "fpr": fpr,
+        "fpr_at_95_tpr": fpr_at_95,
     }
 
 
 def summarize_fold_metrics(scenario: str, label: str, fold_metrics: list[dict[str, float]]) -> dict[str, Any]:
     row: dict[str, Any] = {"scenario": scenario, "configuration": label, "n_folds": len(fold_metrics)}
-    for key in ("accuracy", "precision", "recall", "f1", "roc_auc", "fpr"):
-        vals = np.array([m[key] for m in fold_metrics], dtype=float)
+    for key in ("accuracy", "precision", "recall", "f1", "pr_auc", "mcc", "roc_auc", "fpr", "fpr_at_95_tpr"):
+        vals = np.array([m.get(key, 0.0) for m in fold_metrics], dtype=float)
         mean_v, std_v = float(vals.mean()), float(vals.std(ddof=1)) if len(vals) > 1 else 0.0
         row[f"{key}_mean"] = round(mean_v, 4)
         row[f"{key}_std"] = round(std_v, 4)
-        row[f"{key}_fmt"] = f"{mean_v * 100:.2f} +/- {std_v * 100:.2f}%" if key != "roc_auc" else f"{mean_v:.4f} +/- {std_v:.4f}"
+        if key in {"roc_auc", "pr_auc", "mcc"}:
+            row[f"{key}_fmt"] = f"{mean_v:.4f} +/- {std_v:.4f}"
+        else:
+            row[f"{key}_fmt"] = f"{mean_v * 100:.2f} +/- {std_v * 100:.2f}%"
     return row
 
 
@@ -836,9 +1020,9 @@ def run_standard_cv(
     n_splits: int = 5,
     seed: int = 42,
 ) -> tuple[list[dict[str, Any]], dict[str, list[float]], dict[str, np.ndarray], np.ndarray]:
-    """Scenario 1: Stratified K-Fold CV across F0..F5 and M1..M6."""
+    """Scenario 1: GroupKFold CV grouped by (BSSID, capture_session_id) across F0..F5 and M1..M9."""
     y_all = (df["Label"] == "Fake").to_numpy(dtype=int)
-    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    splits = make_group_cv_splits(df, n_splits=n_splits)
 
     experiments: list[tuple[str, str, str]] = [
         ("F0 (BFS < TSV)", "F0", "F0"),
@@ -860,12 +1044,16 @@ def run_standard_cv(
         ("F5 (All) + M7 (XGBoost)", "F5", "M7"),
         ("F5 (All) + M8 (BS-iForest)", "F5", "M8"),
         ("F5 (All) + M9 (XGB+BS-iF Full)", "F5", "M9"),
+        ("F5 (All) + M10 (SVM-RBF)", "F5", "M10"),
+        ("F5 (All) + M11 (MLP)", "F5", "M11"),
+        ("F5 (All) + M12 (LightGBM)", "F5", "M12"),
+        ("F5 (All) + M13 (iForest+LOF)", "F5", "M13"),
     ]
 
     fold_store: dict[str, list[dict[str, float]]] = {name: [] for name, _, _ in experiments}
     pooled_preds: dict[str, np.ndarray] = {name: np.zeros(len(df), dtype=int) for name, _, _ in experiments}
 
-    for fold_idx, (tr_idx, te_idx) in enumerate(cv.split(df, y_all)):
+    for fold_idx, (tr_idx, te_idx) in enumerate(splits):
         tr_raw = df.iloc[tr_idx].reset_index(drop=True)
         te_raw = df.iloc[te_idx].reset_index(drop=True)
         tr_df, te_df = _attach_fold_config_mismatch(tr_raw, te_raw)
@@ -892,8 +1080,7 @@ def run_beacon_padding_evasion(
     seed: int = 42,
 ) -> list[dict[str, Any]]:
     """Scenario 2: Evaluate models trained on normal captures against pad_beacon=True rogue APs."""
-    y_all = (df["Label"] == "Fake").to_numpy(dtype=int)
-    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    splits = make_group_cv_splits(df, n_splits=n_splits)
     configs = [
         ("F0 (BFS < TSV)", "F0", "F0"),
         ("F3 (A+B) + M5", "F3", "M5"),
@@ -904,7 +1091,7 @@ def run_beacon_padding_evasion(
     ]
     fold_store: dict[str, list[dict[str, float]]] = {name: [] for name, _, _ in configs}
 
-    for fold_idx, (tr_idx, te_idx) in enumerate(cv.split(df, y_all)):
+    for fold_idx, (tr_idx, te_idx) in enumerate(splits):
         tr_raw = df.iloc[tr_idx].reset_index(drop=True)
         te_raw = df.iloc[te_idx].reset_index(drop=True)
         # Pad all Fake beacon frames on test fold to match legitimate hardware AP BFS!
@@ -930,7 +1117,7 @@ def run_leave_one_attack_out(df: pd.DataFrame, seed: int = 42) -> list[dict[str,
     """Scenario 3: Hold out one entire attack family per split to measure zero-day recall."""
     legit_df = df.loc[df["Label"] == "Legit"].reset_index(drop=True)
     fake_df = df.loc[df["Label"] == "Fake"].reset_index(drop=True)
-    variants = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9"]
+    variants = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12", "M13"]
     variant_names = {
         "M1": "F5 + M1 (RF Only)",
         "M2": "F5 + M2 (KNN Only)",
@@ -941,6 +1128,10 @@ def run_leave_one_attack_out(df: pd.DataFrame, seed: int = 42) -> list[dict[str,
         "M7": "F5 + M7 (XGBoost)",
         "M8": "F5 + M8 (BS-iForest)",
         "M9": "F5 + M9 (XGB+BS-iF Full)",
+        "M10": "F5 + M10 (SVM-RBF)",
+        "M11": "F5 + M11 (MLP)",
+        "M12": "F5 + M12 (LightGBM)",
+        "M13": "F5 + M13 (iForest+LOF)",
     }
     fold_store: dict[str, list[dict[str, float]]] = {v: [] for v in variants}
 
@@ -979,8 +1170,7 @@ def run_multipath_noise_sweep(
     seed: int = 42,
 ) -> tuple[list[dict[str, Any]], pd.DataFrame]:
     """Scenario 4: Inject Gaussian RSSI multipath noise (1.0 - 10.0 dBm) on validation folds."""
-    y_all = (df["Label"] == "Fake").to_numpy(dtype=int)
-    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    splits = make_group_cv_splits(df, n_splits=n_splits)
     analyzer = AdvancedThreatAnalyzer()
     configs = [
         ("F0 (BFS < TSV)", "F0", "F0"),
@@ -994,7 +1184,7 @@ def run_multipath_noise_sweep(
 
     # Fit each (fold, config) ONCE on clean training folds, then sweep noise on validation folds
     fold_cache: list[tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]] = []
-    for fold_idx, (tr_idx, te_idx) in enumerate(cv.split(df, y_all)):
+    for fold_idx, (tr_idx, te_idx) in enumerate(splits):
         tr_raw = df.iloc[tr_idx].reset_index(drop=True)
         te_raw = df.iloc[te_idx].reset_index(drop=True)
         tr_df, _ = _attach_fold_config_mismatch(tr_raw, te_raw)
@@ -1047,14 +1237,117 @@ def run_multipath_noise_sweep(
 
 
 # ---------------------------------------------------------------------------
-# Statistical Significance Tests (Paired t-test & McNemar's test)
+# Phase 2: Class-Imbalance Sweep (90:10, 95:5, 99:1)
 # ---------------------------------------------------------------------------
+def _build_imbalance_frame(df: pd.DataFrame, fake_ratio: float, seed: int = 42) -> pd.DataFrame:
+    """Create a group-isolated dataframe matching the target minority ratio (e.g. 0.10, 0.05, 0.01)."""
+    rng = np.random.default_rng(seed)
+    legit = df[df["Label"] == "Legit"].copy().reset_index(drop=True)
+    fake = df[df["Label"] == "Fake"].copy().reset_index(drop=True)
+    n_fake = min(len(fake), max(5, int(round(len(legit) * fake_ratio / max(1.0 - fake_ratio, 1e-6)))))
+    fake_sub = fake.sample(n=n_fake, random_state=seed).reset_index(drop=True)
+    needed_legit = max(len(legit), int(round(n_fake * (1.0 - fake_ratio) / fake_ratio)))
+
+    if needed_legit > len(legit):
+        reps = int(math.ceil(needed_legit / len(legit)))
+        parts = []
+        for rep_idx in range(reps):
+            chunk = legit.copy()
+            chunk["RSSI"] = np.clip(chunk["RSSI"].astype(float) + rng.normal(0.0, 1.2, size=len(chunk)), -95.0, -25.0)
+            chunk["capture_session_id"] = chunk["capture_session_id"].astype(str) + f"_imb{rep_idx}"
+            chunk["BSSID"] = chunk["BSSID"].astype(str) + f"#{rep_idx}"
+            chunk["group_key"] = chunk["BSSID"].astype(str) + "::" + chunk["capture_session_id"].astype(str)
+            parts.append(chunk)
+        legit_pool = pd.concat(parts, ignore_index=True).iloc[:needed_legit].copy()
+    else:
+        legit_pool = legit.sample(n=needed_legit, random_state=seed).copy()
+
+    combined = pd.concat([legit_pool, fake_sub], ignore_index=True)
+    return combined.reset_index(drop=True)
+
+
+def run_imbalance_benchmark(
+    df: pd.DataFrame,
+    n_splits: int = 5,
+    seed: int = 42,
+    ratios: tuple[tuple[str, float], ...] = (("90:10", 0.10), ("95:5", 0.05), ("99:1", 0.01)),
+) -> list[dict[str, Any]]:
+    """Evaluate PR-AUC, MCC, and FPR@95%TPR across 90:10, 95:5, 99:1 comparing class-weight vs SMOTE vs undersampling."""
+    rows: list[dict[str, Any]] = []
+    strategies = [
+        ("ClassWeight_Balanced", "class_weight"),
+        ("InFold_KMeans_SMOTE", "smote"),
+        ("InFold_Undersampling", "undersample"),
+    ]
+    for ratio_label, frac in ratios:
+        imb_df = _build_imbalance_frame(df, fake_ratio=frac, seed=seed)
+        splits = make_group_cv_splits(imb_df, n_splits=n_splits)
+        for strat_label, strat_mode in strategies:
+            fold_metrics: list[dict[str, float]] = []
+            for fold_idx, (tr_idx, te_idx) in enumerate(splits):
+                tr_raw = imb_df.iloc[tr_idx].reset_index(drop=True)
+                te_raw = imb_df.iloc[te_idx].reset_index(drop=True)
+                if tr_raw["Label"].nunique() < 2 or te_raw["Label"].nunique() < 2:
+                    continue
+                tr_df, te_df = _attach_fold_config_mismatch(tr_raw, te_raw)
+                y_te = (te_df["Label"] == "Fake").to_numpy(dtype=int)
+                preds, probs, _ = _fit_and_predict_variant(
+                    tr_df, te_df, FEATURE_CONFIGS["F5"], "M6", seed=seed + fold_idx, sampling_mode=strat_mode
+                )
+                fold_metrics.append(compute_metrics(y_te, preds, probs))
+            if fold_metrics:
+                summary = summarize_fold_metrics(f"Imbalance_{ratio_label}", f"F5 + M6 ({strat_label})", fold_metrics)
+                rows.append(summary)
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Statistical Significance Tests (Paired t-test, McNemar, Cluster-Bootstrap CIs)
+# ---------------------------------------------------------------------------
+def _cluster_bootstrap_f1_ci(
+    ref_preds: np.ndarray,
+    base_preds: np.ndarray,
+    y_true: np.ndarray,
+    groups: np.ndarray,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> tuple[float, float, float, float]:
+    """Compute 95% cluster-bootstrap CIs on F1 and F1-difference over unique (BSSID, capture_session_id) clusters."""
+    rng = np.random.default_rng(seed)
+    uniq_groups = np.unique(groups)
+    cluster_indices = [np.where(groups == g)[0] for g in uniq_groups]
+    k = len(cluster_indices)
+    ref_boots, diff_boots = [], []
+    for _ in range(max(100, n_boot)):
+        sampled = rng.integers(0, k, size=k)
+        idx = np.concatenate([cluster_indices[i] for i in sampled])
+        yt = y_true[idx]
+        if len(np.unique(yt)) < 2:
+            continue
+        f_ref = float(f1_score(yt, ref_preds[idx], zero_division=0))
+        f_base = float(f1_score(yt, base_preds[idx], zero_division=0))
+        ref_boots.append(f_ref)
+        diff_boots.append(f_ref - f_base)
+    if not ref_boots:
+        f0 = float(f1_score(y_true, ref_preds, zero_division=0))
+        return f0, f0, 0.0, 0.0
+    return (
+        float(np.percentile(ref_boots, 2.5)),
+        float(np.percentile(ref_boots, 97.5)),
+        float(np.percentile(diff_boots, 2.5)),
+        float(np.percentile(diff_boots, 97.5)),
+    )
+
+
 def compute_significance_tests(
     f1_per_fold: dict[str, list[float]],
     pooled_preds: dict[str, np.ndarray],
     y_true: np.ndarray,
+    groups: np.ndarray | None = None,
+    n_boot: int = 1000,
+    seed: int = 42,
 ) -> pd.DataFrame:
-    """Compare proposed F5 + M6 and F5 + M9 against F0 and M1..M4, M7, M8 via paired t-test & McNemar."""
+    """Compare proposed F5 + M6 and F5 + M9 against F0 and baselines with paired t-test, McNemar, & 95% cluster CI."""
     proposed_models = ["F5 (All) + M6 (Full)", "F5 (All) + M9 (XGB+BS-iF Full)"]
     baselines = [
         "F0 (BFS < TSV)",
@@ -1065,6 +1358,7 @@ def compute_significance_tests(
         "F5 (All) + M7 (XGBoost)",
         "F5 (All) + M8 (BS-iForest)",
     ]
+    cluster_groups = groups if groups is not None else np.arange(len(y_true))
 
     rows = []
     for ref_name in proposed_models:
@@ -1089,12 +1383,20 @@ def compute_significance_tests(
             else:
                 mcnemar_p = 1.0
 
+            ci_lo, ci_hi, diff_lo, diff_hi = _cluster_bootstrap_f1_ci(
+                pooled_preds[ref_name], pooled_preds[base_name], y_true, cluster_groups, n_boot=n_boot, seed=seed
+            )
+
             rows.append({
                 "proposed": ref_name,
                 "baseline": base_name,
                 "proposed_f1_mean": round(float(ref_f1.mean()), 4),
                 "baseline_f1_mean": round(float(base_f1.mean()), 4),
                 "f1_gain": round(float(ref_f1.mean() - base_f1.mean()), 4),
+                "f1_ci95_low": round(ci_lo, 4),
+                "f1_ci95_high": round(ci_hi, 4),
+                "f1_diff_ci95_low": round(diff_lo, 4),
+                "f1_diff_ci95_high": round(diff_hi, 4),
                 "paired_t_stat": round(t_stat, 4),
                 "paired_t_pvalue": round(t_p, 6),
                 "mcnemar_n10_ref_only_right": n10,
@@ -1339,6 +1641,73 @@ def plot_beacon_padding_comparison(std_rows: list[dict[str, Any]], pad_rows: lis
     plt.close(fig)
 
 
+def run_rfe_pruning_curve(
+    df: pd.DataFrame,
+    n_splits: int = 5,
+    seed: int = 42,
+    out_csv: Path | None = None,
+    out_plot: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Evaluate in-fold RFE feature pruning across k in [19, 15, 12, 9, 6, 4, 2] features."""
+    all_cols = list(FEATURE_CONFIGS["F5"])
+    k_levels = [k for k in (19, 15, 12, 9, 6, 4, 2) if k <= len(all_cols)]
+    splits = make_group_cv_splits(df, n_splits=n_splits)
+    results: list[dict[str, Any]] = []
+
+    for k in k_levels:
+        fold_metrics: list[dict[str, float]] = []
+        last_selected: list[str] = []
+        for fold_idx, (tr_idx, te_idx) in enumerate(splits):
+            tr_raw = df.iloc[tr_idx].reset_index(drop=True)
+            te_raw = df.iloc[te_idx].reset_index(drop=True)
+            tr_df, te_df = _attach_fold_config_mismatch(tr_raw, te_raw)
+            X_tr = tr_df[all_cols].to_numpy(dtype=float)
+            y_tr = (tr_df["Label"] == "Fake").to_numpy(dtype=int)
+            X_bal, y_bal, _ = apply_kmeans_smote(X_tr, y_tr, random_state=seed + fold_idx)
+            if k == len(all_cols):
+                selected = all_cols
+            else:
+                rfe = RFE(
+                    estimator=RandomForestClassifier(n_estimators=60, max_depth=8, random_state=seed, n_jobs=1),
+                    n_features_to_select=k,
+                    step=2,
+                )
+                rfe.fit(X_bal, y_bal)
+                selected = [col for col, keep in zip(all_cols, rfe.support_) if keep]
+            last_selected = selected
+            y_te = (te_df["Label"] == "Fake").to_numpy(dtype=int)
+            preds, probs, _ = _fit_and_predict_variant(tr_df, te_df, selected, "M5", seed=seed + fold_idx)
+            fold_metrics.append(compute_metrics(y_te, preds, probs))
+
+        summary = summarize_fold_metrics(f"RFE_Pruning_k{k}", f"RFE Top-{k} (M5 Stack)", fold_metrics)
+        summary["n_features"] = k
+        summary["top_features"] = ", ".join(last_selected[:5])
+        results.append(summary)
+
+    res_dir = RESULTS_DIR
+    csv_path = out_csv or (res_dir / "rfe_pruning_curve.csv")
+    plot_path = out_plot or (res_dir / "rfe_pruning_curve.png")
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    rfe_df = pd.DataFrame(results)
+    rfe_df.to_csv(csv_path, index=False)
+
+    fig, ax = plt.subplots(figsize=(9.5, 4.8), dpi=300)
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
+    ax.plot(rfe_df["n_features"], rfe_df["f1_mean"] * 100.0, marker="o", color="#1565C0", linewidth=2.2, label="F1-Score (%)")
+    ax.plot(rfe_df["n_features"], rfe_df["mcc_mean"] * 100.0, marker="s", color="#2E7D32", linestyle="--", linewidth=2.0, label="MCC x 100")
+    ax.set_xlabel("Retained Feature Count (k via In-Fold RFE)", fontsize=10.5, fontweight="bold")
+    ax.set_ylabel("Score (%)", fontsize=10.5, fontweight="bold")
+    ax.set_title("RFE Feature-Pruning Curve (GroupKFold Zero-Leakage)", fontsize=12, fontweight="bold")
+    ax.set_xticks(rfe_df["n_features"].tolist())
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.legend(loc="lower right", fontsize=9.5)
+    plt.tight_layout()
+    plt.savefig(plot_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Main Orchestrator
 # ---------------------------------------------------------------------------
@@ -1353,12 +1722,23 @@ def run_ablation_suite(dry_run: bool = False, seed: int = 42) -> dict[str, Any]:
     pad_rows = run_beacon_padding_evasion(df, n_splits=n_splits, seed=seed)
     zday_rows = run_leave_one_attack_out(df, seed=seed)
     noise_rows, curve_df = run_multipath_noise_sweep(df, n_splits=n_splits, seed=seed)
+    imb_rows = run_imbalance_benchmark(df, n_splits=n_splits, seed=seed)
 
-    all_metrics_df = pd.DataFrame(std_rows + pad_rows + zday_rows + noise_rows)
+    all_metrics_df = pd.DataFrame(std_rows + pad_rows + zday_rows + noise_rows + imb_rows)
     metrics_csv = RESULTS_DIR / "ablation_metrics.csv"
     all_metrics_df.to_csv(metrics_csv, index=False)
 
-    sig_df = compute_significance_tests(f1_per_fold, pooled_preds, y_all)
+    imb_csv = RESULTS_DIR / "imbalance_metrics.csv"
+    pd.DataFrame(imb_rows).to_csv(imb_csv, index=False)
+
+    sig_df = compute_significance_tests(
+        f1_per_fold,
+        pooled_preds,
+        y_all,
+        groups=get_cv_groups(df),
+        n_boot=200 if dry_run else 1000,
+        seed=seed,
+    )
     sig_csv = RESULTS_DIR / "significance_tests.csv"
     sig_df.to_csv(sig_csv, index=False)
 
@@ -1371,6 +1751,15 @@ def run_ablation_suite(dry_run: bool = False, seed: int = 42) -> dict[str, Any]:
     pad_path = RESULTS_DIR / "beacon_padding_comparison.png"
     plot_beacon_padding_comparison(std_rows, pad_rows, pad_path)
 
+    rfe_csv = RESULTS_DIR / "rfe_pruning_curve.csv"
+    rfe_plot = RESULTS_DIR / "rfe_pruning_curve.png"
+    run_rfe_pruning_curve(df, n_splits=n_splits, seed=seed, out_csv=rfe_csv, out_plot=rfe_plot)
+
+    from temporal_analyzer import run_temporal_window_sweep
+    temp_csv = RESULTS_DIR / "temporal_window_sweep.csv"
+    temp_plot = RESULTS_DIR / "temporal_window_sweep.png"
+    run_temporal_window_sweep(out_csv=temp_csv, out_plot=temp_plot, seed=seed)
+
     return {
         "rows_total": len(df),
         "legit_rows": int((df["Label"] == "Legit").sum()),
@@ -1378,7 +1767,12 @@ def run_ablation_suite(dry_run: bool = False, seed: int = 42) -> dict[str, Any]:
         "n_splits": n_splits,
         "shap_backend": shap_backend,
         "metrics_csv": str(metrics_csv),
+        "imbalance_csv": str(imb_csv),
         "significance_csv": str(sig_csv),
+        "rfe_csv": str(rfe_csv),
+        "rfe_plot": str(rfe_plot),
+        "temporal_csv": str(temp_csv),
+        "temporal_plot": str(temp_plot),
         "shap_plot": str(shap_path),
         "noise_plot": str(noise_path),
         "padding_plot": str(pad_path),

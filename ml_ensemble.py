@@ -26,6 +26,7 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
+from anomaly_detector import BoxPlotIsolationForest, HybridIForestLOF
 from ensemble_contract import FEATURES, probability_column, score_features
 from xai_explain import BASE_FEATURES, explanation_payload, local_occlusion, permutation_importance
 
@@ -33,10 +34,11 @@ from xai_explain import BASE_FEATURES, explanation_payload, local_occlusion, per
 class HybridEnsembleDetector:
     """Stacked RF / KNN / Isolation Forest detector."""
 
-    def __init__(self, n_estimators: int = 200, n_neighbors: int = 5, random_state: int = 42):
+    def __init__(self, n_estimators: int = 200, n_neighbors: int = 5, random_state: int = 42, isolation_mode: str = "vanilla"):
         self.n_estimators = n_estimators
         self.n_neighbors = n_neighbors
         self.random_state = random_state
+        self.isolation_mode = isolation_mode
         self.rf_model = None
         self.knn_model = None
         self.iso_model = None
@@ -52,7 +54,11 @@ class HybridEnsembleDetector:
         self.training_matrix_ = None
         self.training_labels_ = None
 
-    def _new_isolation(self) -> IsolationForest:
+    def _new_isolation(self):
+        if self.isolation_mode == "bs_iforest":
+            return BoxPlotIsolationForest(n_estimators=self.n_estimators, random_state=self.random_state)
+        if self.isolation_mode == "iforest_lof":
+            return HybridIForestLOF(n_estimators=self.n_estimators, random_state=self.random_state)
         return IsolationForest(
             n_estimators=self.n_estimators,
             contamination="auto",

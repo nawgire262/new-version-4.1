@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Runtime Latency, Memory Footprint, and Scaling Across AP Densities}
+\label{tab:latency}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{AP Density / Mode} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{p99 (ms)} & \textbf{RAM (MB)} \\
+\midrule
+10 APs (no\_monitor) & 88.2314 & 92.3736 & 93.0542 & 0.188 \\
+10 APs (monitor\_on) & 89.1124 & 92.8438 & 93.3093 & 0.1597 \\
+50 APs (no\_monitor) & 105.8976 & 108.0519 & 108.542 & 0.2074 \\
+50 APs (monitor\_on) & 105.4768 & 108.3303 & 108.356 & 0.1562 \\
+120 APs (no\_monitor) & 137.2654 & 148.9973 & 150.9304 & 0.284 \\
+120 APs (monitor\_on) & 135.512 & 138.918 & 140.6029 & 0.2652 \\
+\bottomrule
+\end{tabular}
+\end{table}

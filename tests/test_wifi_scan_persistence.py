@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,10 +11,11 @@ class WiFiScanPersistenceTests(unittest.TestCase):
     def test_enriched_scan_and_observations_are_persisted(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database_path = Path(temp_dir) / "test.db"
+            now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
             payload = {
                 "scan_id": "scan-test-001",
-                "started_at": "2026-10-04T10:00:00+00:00",
-                "completed_at": "2026-10-04T10:00:01+00:00",
+                "started_at": now_iso,
+                "completed_at": now_iso,
                 "scan_duration_ms": 400.0,
                 "processing_time_ms": 80.0,
                 "detection_latency_ms": 480.0,
@@ -22,7 +24,7 @@ class WiFiScanPersistenceTests(unittest.TestCase):
                 "aps_discovered": 1,
                 "unique_bssids": 1,
                 "results": [{
-                    "timestamp": "2026-10-04T10:00:00+00:00",
+                    "timestamp": now_iso,
                     "adapter_id": "radio-1",
                     "adapter_name": "Wi-Fi",
                     "ssid": "AuthorizedNetwork",

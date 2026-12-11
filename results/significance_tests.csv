@@ -1,15 +1,15 @@
-proposed,baseline,proposed_f1_mean,baseline_f1_mean,f1_gain,paired_t_stat,paired_t_pvalue,mcnemar_n10_ref_only_right,mcnemar_n01_base_only_right,mcnemar_pvalue,significant_p_lt_0_05
-F5 (All) + M6 (Full),F0 (BFS < TSV),1.0,0.8348,0.1652,5.7799,0.004451,31,0,0.0,True
-F5 (All) + M6 (Full),F5 (All) + M1 (RF),1.0,1.0,0.0,0.0,1.0,0,0,1.0,False
-F5 (All) + M6 (Full),F5 (All) + M2 (KNN),1.0,0.9711,0.0289,3.1073,0.035966,5,0,0.0625,True
-F5 (All) + M6 (Full),F5 (All) + M3 (IF),1.0,0.7665,0.2335,22.2689,2.4e-05,55,0,0.0,True
-F5 (All) + M6 (Full),F5 (All) + M4 (RF+KNN),1.0,1.0,0.0,0.0,1.0,0,0,1.0,False
-F5 (All) + M6 (Full),F5 (All) + M7 (XGBoost),1.0,0.9838,0.0162,1.5252,0.201896,3,0,0.25,False
-F5 (All) + M6 (Full),F5 (All) + M8 (BS-iForest),1.0,0.7176,0.2824,11.7748,0.000298,72,0,0.0,True
-F5 (All) + M9 (XGB+BS-iF Full),F0 (BFS < TSV),0.9946,0.8348,0.1598,5.3771,0.00578,31,1,0.0,True
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M1 (RF),0.9946,1.0,-0.0054,-1.0,0.373901,0,1,1.0,False
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M2 (KNN),0.9946,0.9711,0.0235,1.6878,0.166719,5,1,0.21875,False
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M3 (IF),0.9946,0.7665,0.2281,23.4629,2e-05,54,0,0.0,True
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M4 (RF+KNN),0.9946,1.0,-0.0054,-1.0,0.373901,0,1,1.0,False
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M7 (XGBoost),0.9946,0.9838,0.0108,1.6289,0.17866,2,0,0.5,False
-F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M8 (BS-iForest),0.9946,0.7176,0.277,13.8051,0.00016,71,0,0.0,True
+proposed,baseline,proposed_f1_mean,baseline_f1_mean,f1_gain,f1_ci95_low,f1_ci95_high,f1_diff_ci95_low,f1_diff_ci95_high,paired_t_stat,paired_t_pvalue,mcnemar_n10_ref_only_right,mcnemar_n01_base_only_right,mcnemar_pvalue,significant_p_lt_0_05
+F5 (All) + M6 (Full),F0 (BFS < TSV),1.0,0.8509,0.1491,1.0,1.0,0.0939,0.2052,7.1775,0.001995,29,0,0.0,True
+F5 (All) + M6 (Full),F5 (All) + M1 (RF),1.0,1.0,0.0,1.0,1.0,0.0,0.0,0.0,1.0,0,0,1.0,False
+F5 (All) + M6 (Full),F5 (All) + M2 (KNN),1.0,0.9768,0.0232,1.0,1.0,0.0053,0.0471,2.1158,0.101819,4,0,0.125,False
+F5 (All) + M6 (Full),F5 (All) + M3 (IF),1.0,0.792,0.208,1.0,1.0,0.1561,0.2776,9.04,0.00083,48,0,0.0,True
+F5 (All) + M6 (Full),F5 (All) + M4 (RF+KNN),1.0,1.0,0.0,1.0,1.0,0.0,0.0,0.0,1.0,0,0,1.0,False
+F5 (All) + M6 (Full),F5 (All) + M7 (XGBoost),1.0,0.9838,0.0162,1.0,1.0,0.0,0.038,1.5252,0.201896,3,0,0.25,False
+F5 (All) + M6 (Full),F5 (All) + M8 (BS-iForest),1.0,0.7182,0.2818,1.0,1.0,0.2186,0.35,19.8121,3.8e-05,71,0,0.0,True
+F5 (All) + M9 (XGB+BS-iF Full),F0 (BFS < TSV),0.9946,0.8509,0.1437,0.982,1.0,0.0871,0.2,7.6908,0.001538,29,1,0.0,True
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M1 (RF),0.9946,1.0,-0.0054,0.982,1.0,-0.018,0.0,-1.0,0.373901,0,1,1.0,False
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M2 (KNN),0.9946,0.9768,0.0178,0.982,1.0,-0.0052,0.043,1.2215,0.288967,4,1,0.375,False
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M3 (IF),0.9946,0.792,0.2026,0.982,1.0,0.1524,0.2715,9.1686,0.000786,47,0,0.0,True
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M4 (RF+KNN),0.9946,1.0,-0.0054,0.982,1.0,-0.018,0.0,-1.0,0.373901,0,1,1.0,False
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M7 (XGBoost),0.9946,0.9838,0.0108,0.982,1.0,0.0,0.0284,1.6289,0.17866,2,0,0.5,False
+F5 (All) + M9 (XGB+BS-iF Full),F5 (All) + M8 (BS-iForest),0.9946,0.7182,0.2764,0.982,1.0,0.2115,0.3437,19.6347,4e-05,70,0,0.0,True

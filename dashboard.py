@@ -45,11 +45,6 @@ try:
 except ImportError:
     st_autorefresh = None
 
-try:
-    from behavioral_dashboard_view import render_behavioral_dashboard
-except Exception:
-    render_behavioral_dashboard = None
-
 ROOT = Path(__file__).resolve().parent
 SCAN_FILE = ROOT / "current_scan.csv"
 ALERT_FILE = ROOT / "alert_history.csv"
@@ -2805,34 +2800,7 @@ def page_intelligence(df: pd.DataFrame) -> None:
     custom_bssid = st.text_input("Or enter custom MAC/BSSID (e.g. AA:BB:CC:DD:EE:FF):", "")
     target_bssid = custom_bssid.strip().upper() if custom_bssid.strip() else (selected_choice.split(" ")[0] if selected_choice and " " in selected_choice else "")
 
-    if c_btn.button("🔍 Check BSSID Reputation", type="primary", use_container_width=True):
-        if target_bssid and ":" in target_bssid:
-            with st.spinner(f"Querying threat intelligence providers for `{target_bssid}`..."):
-                try:
-                    from cloud_providers import check_bssid_all_providers
-                    res = check_bssid_all_providers(target_bssid)
-                    st.session_state["latest_ti_check"] = {"bssid": target_bssid, "result": res}
-                    st.success(f"Reputation check completed for `{target_bssid}`.")
-                except Exception as exc:
-                    st.error(f"Reputation lookup failed: {exc}")
-        else:
-            st.warning("Please select a valid BSSID or enter a MAC address with colon separators.")
-
-    latest_check_result = st.session_state.get("latest_ti_check")
-    if latest_check_result and latest_check_result.get("bssid") == target_bssid:
-        res = latest_check_result["result"]
-        st.markdown(f"#### Results for `{target_bssid}`")
-        res_c1, res_c2, res_c3 = st.columns(3)
-        for col, p_name in zip([res_c1, res_c2, res_c3], ["VirusTotal", "AbuseIPDB", "OpenPhish"]):
-            with col.container(border=True):
-                p_val = res.get(p_name, {})
-                st.markdown(f"**{p_name}**")
-                if p_val.get("hit"):
-                    st.error(f"🚨 MATCH FOUND (Risk: {p_val.get('risk_score', 0):.0f}%)")
-                elif p_val.get("error"):
-                    st.caption(f"Status: {p_val.get('error')}")
-                else:
-                    st.success("✅ Clean / No Threat Indicators Found")
+    st.info("ℹ️ **Local Offline Mode (`paper-artifact`)**: External cloud reputation lookups are disabled; local BSSID cache records only are inspected.")
 
     st.markdown("### Threat Intelligence Records Cache")
     st.caption("Persisted threat intelligence telemetry and previously verified BSSID reputation records.")
@@ -2971,8 +2939,6 @@ def main() -> None:
         "Networks",
         "Threat Analysis",
         "ML Detection",
-        "🧠 Behavioral Intelligence",
-        "☁️ Threat Intelligence",
         "⚙️ Adaptive Thresholds",
         "Alerts",
         "Scan History",
@@ -3000,8 +2966,6 @@ def main() -> None:
         "Networks": lambda: page_networks(df, is_demo=is_demo),
         "Threat Analysis": lambda: page_threat_analysis(df, is_demo=is_demo),
         "ML Detection": lambda: page_ai(df, is_demo=is_demo),
-        "🧠 Behavioral Intelligence": render_behavioral_dashboard or (lambda: st.info("Behavioral Intelligence module loading...")),
-        "☁️ Threat Intelligence": lambda: page_intelligence(df),
         "⚙️ Adaptive Thresholds": page_adaptive,
         "Alerts": lambda: page_alerts(df, is_demo=is_demo),
         "Scan History": lambda: page_scan_history(is_demo=is_demo),

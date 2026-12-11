@@ -319,6 +319,42 @@ def scan_crowding(ap_count, rssi_values):
     return {"ap_count": count, "interference": interference}
 
 
+def mad_threshold(values, k: float = 3.0, min_mad: float = 0.5) -> dict:
+    """Compute Median Absolute Deviation (MAD) adaptive threshold: T = median(X) + k * MAD."""
+    nums = sorted(float(v) for v in (values or []) if v is not None and math.isfinite(float(v)))
+    if not nums:
+        return {"median": 0.0, "mad": float(min_mad), "threshold": float(k) * float(min_mad), "k": float(k)}
+    n = len(nums)
+    mid = n // 2
+    med = nums[mid] if (n % 2 == 1) else 0.5 * (nums[mid - 1] + nums[mid])
+    devs = sorted(abs(x - med) for x in nums)
+    mad = devs[mid] if (n % 2 == 1) else 0.5 * (devs[mid - 1] + devs[mid])
+    eff_mad = max(float(min_mad), float(mad))
+    return {
+        "median": round(med, 4),
+        "mad": round(eff_mad, 4),
+        "threshold": round(med + float(k) * eff_mad, 4),
+        "k": float(k),
+    }
+
+
+def management_frame_entropy(events) -> float:
+    """Compute Shannon entropy H = -sum(p_i * log2(p_i)) over 802.11 management frame/AKM classes."""
+    items = [str(e) for e in (events or []) if e is not None and str(e).strip()]
+    if not items:
+        return 0.0
+    counts: dict[str, int] = {}
+    for it in items:
+        counts[it] = counts.get(it, 0) + 1
+    total = float(len(items))
+    entropy = 0.0
+    for c in counts.values():
+        p = c / total
+        if p > 0.0:
+            entropy -= p * math.log2(p)
+    return round(entropy, 4)
+
+
 if __name__ == "__main__":
     import random
 

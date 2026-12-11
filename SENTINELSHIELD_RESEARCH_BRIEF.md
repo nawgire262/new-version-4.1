@@ -9,7 +9,7 @@
 * **Project Title:** *SentinelShield: A Multi-Parameter AI Framework for Real-Time Rogue Wi-Fi Access Point Detection and Risk Analysis*
 * **Primary Repository:** `https://github.com/nawgire262/new-version-4.1`
 * **Core Terminology Mandate (`THESIS_TERMINOLOGY.md`):**
-  * Always describe SentinelShield as a **"Multi-Parameter Wi-Fi Detection Framework"** (and **NEVER** as a "Multi-Sensor Monitoring Architecture"). SentinelShield fuses multiple telemetry dimensions—RSSI, BSSID, SSID, channel/frequency, security posture, AP density, temporal signal variation, persistent fingerprint similarity, Rule/RAIM/Layer-2 telemetry, and ML ensemble scores—on **commodity client Wi-Fi hardware**, without requiring external multi-sensor hardware triangulation arrays.
+  * Always describe SentinelShield as a **"Multi-Parameter Wi-Fi Detection Framework"**, never using multi-sensor triangulation terminology. SentinelShield fuses multiple telemetry dimensions—RSSI, BSSID, SSID, channel/frequency, security posture, AP density, temporal signal variation, persistent fingerprint similarity, Rule/RAIM/Layer-2 telemetry, and ML ensemble scores—on **commodity client Wi-Fi hardware**, without requiring external dedicated triangulation arrays.
 * **Autonomous Local Execution Scope (Zero-Cloud Design):**
   * For the core research paper and 12-module system architecture, SentinelShield is framed and executed as a **100% local, privacy-preserving, client-side defense system**. Do **not** include external Cloud threat intelligence, Firebase/Firestore, or remote telemetry feeds in the proposed architecture.
 * **Accurate Explainable AI (XAI) Framing (`AI_DETECTION_AUDIT.md`, `xai_explain.py`):**

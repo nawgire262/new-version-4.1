@@ -1,2 +1,7 @@
-trials,ml_inference_mean_ms,ml_inference_p95_ms,xai_local_occlusion_mean_ms,xai_local_occlusion_p95_ms,total_combined_mean_ms,total_combined_p95_ms,core_models_disk_mb,all_artifacts_disk_mb,loaded_ram_footprint_mb
-200,42.5344,88.2397,41.6372,81.806,84.1716,166.2526,1.8776,1.8792,1.0903
+ap_density,monitor_mode,profile,trials,p50_ms,p95_ms,p99_ms,peak_ram_mb,cpu_pct,fpr_pct,core_models_disk_mb,all_artifacts_disk_mb,loaded_ram_footprint_mb
+10,False,10 APs (no_monitor),12,88.2314,92.3736,93.0542,0.188,100.0,0.0,1.8776,1.8792,1.277
+10,True,10 APs (monitor_on),12,89.1124,92.8438,93.3093,0.1597,100.0,0.0,1.8776,1.8792,1.2487
+50,False,50 APs (no_monitor),12,105.8976,108.0519,108.542,0.2074,100.0,0.0,1.8776,1.8792,1.2964
+50,True,50 APs (monitor_on),12,105.4768,108.3303,108.356,0.1562,100.0,0.0,1.8776,1.8792,1.2452
+120,False,120 APs (no_monitor),12,137.2654,148.9973,150.9304,0.284,100.0,0.0,1.8776,1.8792,1.373
+120,True,120 APs (monitor_on),12,135.512,138.918,140.6029,0.2652,97.96,0.0,1.8776,1.8792,1.3542

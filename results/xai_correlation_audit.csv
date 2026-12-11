@@ -1,0 +1,2 @@
+n_samples,n_features,shap_backend,spearman_rank_corr_mean,spearman_rank_corr_std,top3_agreement,top5_agreement,occlusion_mean_ms,shap_mean_ms,shap_total_ms,treeshap_verified_lt_2s
+30,5,exact_permutation_shapley,0.9492,0.0954,0.9444,1.0,33.4165,41.5514,1246.54,False

@@ -1,0 +1,40 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+
+\newcommand{\tbd}[1]{\textcolor{red}{\textbf{[TBD: #1]}}}
+
+\begin{document}
+
+\title{SentinelShield: A Client-Side Multi-Parameter Wi-Fi Detection Framework for Real-Time Evil Twin and Rogue Access Point Identification}
+
+\maketitle
+
+\begin{abstract}
+We present \textbf{SentinelShield}, a 100\% local, zero-cloud Multi-Parameter Wi-Fi Detection Framework engineered for commodity wireless interfaces. SentinelShield fuses management-frame beacon attributes, spatial Receiver Autonomous Integrity Monitoring (RAIM) signal consistency, sliding-window temporal drift telemetry, and Layer-2 downgrade indicators into a stacked ensemble combining Random Forest, K-Nearest Neighbors (KNN), and Box-Plot-Sampled Isolation Forest (BS-iForest) calibrated via Logistic Regression meta-fusion and Median Absolute Deviation (MAD) adaptive thresholds. Live per-AP triage uses lightweight feature occlusion (\texttt{local\_occlusion}) audited against offline \texttt{TreeExplainer} Shapley attribution. Multi-site field capture evaluation remains gated until verified real observations across $\ge 3$ sites pass strict fail-closed validation (\tbd{Phase 1 >=3-site field capture}); all remaining benchmark results are auto-imported directly from verified pipeline outputs.
+\end{abstract}
+
+\section{Introduction and Related Work}
+Table~\ref{tab:sota_matrix} summarizes verified quantitative baselines across state-of-the-art Wi-Fi IDS and Rogue Access Point frameworks.
+
+\input{results/tables/sota_matrix.tex}
+
+\section{Methodology}
+SentinelShield implements a local Multi-Parameter Wi-Fi Detection Framework with zero external cloud or telemetry dependencies, combining grouped session-disjoint evaluation, WPA2/WPA3-SAE/WPA3-TM management-frame entropy + MAD downgrade checks, BS-iForest zero-day anomaly scoring, and temporal window confirmation.
+
+\section{Experimental Evaluation}
+\input{results/tables/ablation.tex}
+\input{results/tables/awid3.tex}
+\input{results/tables/latency.tex}
+
+\section{Conclusion}
+Live field-capture conclusions remain locked pending multi-site verification (\tbd{Phase 1 >=3-site field capture}).
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

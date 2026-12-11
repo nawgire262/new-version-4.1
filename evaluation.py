@@ -67,6 +67,7 @@ def _print_audit(audit: dict) -> None:
     )
     print(f"Hand-typed OPEN placeholders relabeled Fake: {int(audit.get('open_placeholder_relabeled_fake', 0))}")
     print(f"Fake rows that are not placeholders: {int(audit.get('real_fake_rows', 0))}")
+    print(f"Distinct non-placeholder site_id values: {int(audit.get('distinct_sites', 0))}")
     print("wifi_dataset.csv is header-only and is not used as a labeled evaluation set.")
 
 

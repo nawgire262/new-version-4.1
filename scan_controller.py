@@ -34,13 +34,9 @@ except ImportError:
     _layer2_evidence = None  # type: ignore[assignment]
     _l2_available = lambda: False  # noqa: E731
 
-# Cloud threat-intelligence HTTP adapters (VirusTotal, AbuseIPDB, OpenPhish)
-try:
-    from cloud_providers import check_bssid_all_providers as _cloud_check
-    from threat_intelligence import get_threat_intelligence as _get_ti
-except Exception:
-    _cloud_check = None  # type: ignore[assignment]
-    _get_ti = None  # type: ignore[assignment]
+# Zero-cloud local execution on paper-artifact branch
+_cloud_check = None  # type: ignore[assignment]
+_get_ti = None  # type: ignore[assignment]
 
 LOGGER = logging.getLogger(__name__)
 
@@ -476,33 +472,10 @@ class ScanController:
                 except Exception as exc:
                     LOGGER.debug("layer2_evidence error for %s: %s", bssid, exc)
 
-            # ── Cloud reputation enrichment (final pass only) ──────────────
+            # Zero-cloud local operation (cloud enrichment disabled)
             cloud_enrichment: dict[str, Any] = {}
-            if update_state and bssid and _cloud_check is not None:
-                try:
-                    ti = _get_ti() if _get_ti else None
-                    cache_fn = ti.cache_external_result if ti else None
-                    cloud_enrichment = _cloud_check(bssid, ssid=ssid, cache_fn=cache_fn)
-                except Exception as exc:
-                    LOGGER.debug("cloud_check error for %s: %s", bssid, exc)
-
-            # Derive a combined cloud risk score for fusion
             cloud_score: float | None = None
             cloud_hit = False
-            if cloud_enrichment:
-                scores = [
-                    float(v.get("risk_score", 0))
-                    for v in cloud_enrichment.values()
-                    if isinstance(v, dict) and not v.get("error")
-                ]
-                if scores:
-                    cloud_score = min(100.0, max(scores))
-                    cloud_hit = cloud_score > 0
-                    if cloud_hit:
-                        row_context.setdefault("reasons", []).append(
-                            f"Cloud reputation: risk {cloud_score:.0f}/100 "
-                            f"(providers: {', '.join(cloud_enrichment)})"
-                        )
 
             # Compare current attributes with the established fingerprint before
             # updating it, so a change is not erased by the current observation.
@@ -554,11 +527,10 @@ class ScanController:
                 # ── Layer-2 deauth/jamming fields ─────────────────────────
                 "layer2": l2_evidence,
                 "Layer2_Deauth_Detected": bool(l2_evidence and l2_evidence.get("score", 0) > 0),
-                # ── Cloud reputation fields ────────────────────────────────
-                "cloud_providers": cloud_enrichment or None,
+                # ── Zero-cloud local posture (paper-artifact) ──────────────
                 "Cloud_Risk": cloud_score,
                 "Cloud_Reputation_Hit": cloud_hit,
-                "Cloud_Threat_Type": "Multi-provider" if cloud_hit else None,
+                "Cloud_Threat_Type": None,
                 # ── Core fusion output ─────────────────────────────────────
                 "risk_score": fused["risk_score"],
                 "threat_level": fused["threat_level"],

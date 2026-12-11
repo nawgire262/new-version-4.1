@@ -125,6 +125,8 @@ class _PacketAccumulator:
         self._seq_gap_stats: dict[str, dict[str, int]] = {}
         # per-BSSID beacon frame stats (BFS, beacon interval, rates, ciphers)
         self._beacon_stats: dict[str, dict[str, Any]] = {}
+        # per-SSID / per-BSSID RSN posture tracking for WPA3-SAE / Transition Mode downgrade detection
+        self._ssid_rsn_baseline: dict[str, bool] = {}
         # flagged events: list of {"bssid", "event", "detail"}
         self._events: list[dict[str, str]] = []
         self._lock = threading.Lock()
@@ -233,6 +235,25 @@ class _PacketAccumulator:
                     meta["max_seq_delta"] = self._seq_gap_stats[bssid]["max_seq_delta"]
                     meta["seq_jump_count"] = self._seq_gap_stats[bssid]["seq_jump_count"]
                     self._beacon_stats[bssid] = meta
+                ssid_val = ""
+                if Dot11Elt is not None and packet.haslayer(Dot11Elt):
+                    elt = packet.getlayer(Dot11Elt)
+                    while elt is not None and isinstance(elt, Dot11Elt):
+                        if getattr(elt, "ID", None) == 0:
+                            ssid_val = (getattr(elt, "info", b"") or b"").decode("utf-8", errors="ignore").strip()
+                            break
+                        elt = elt.payload if hasattr(elt, "payload") else None
+                if ssid_val:
+                    sae_seen = bool(meta.get("wpa3_sae_present"))
+                    if sae_seen:
+                        self._ssid_rsn_baseline[ssid_val] = True
+                    elif self._ssid_rsn_baseline.get(ssid_val):
+                        with self._lock:
+                            self._events.append({
+                                "bssid": bssid,
+                                "event": "rsn_downgrade",
+                                "detail": f"WPA3-SAE RSN downgrade detected on SSID '{ssid_val}' from {bssid}",
+                            })
 
     # ------------------------------------------------------------------
     def get_beacon_stats(self, bssid: str) -> dict[str, Any] | None:
@@ -315,6 +336,10 @@ def layer2_evidence(
         elif ev["event"] == "sequence_anomaly":
             if ev_bssid == obs_bssid or not obs_bssid:
                 score = min(100.0, score + 40.0)
+                reasons.append(ev["detail"])
+        elif ev["event"] == "rsn_downgrade":
+            if ev_bssid == obs_bssid or not obs_bssid:
+                score = min(100.0, score + 50.0)
                 reasons.append(ev["detail"])
 
     if not reasons:

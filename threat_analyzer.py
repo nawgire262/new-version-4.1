@@ -13,6 +13,7 @@ Detection Vectors:
 """
 
 import numpy as np
+from adaptive_thresholds import mad_threshold, management_frame_entropy
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -268,6 +269,50 @@ class AdvancedThreatAnalyzer:
         if bfs_val < threshold:
             return 15, [f"Beacon Frame Size below threshold ({bfs_val} B < TSV {threshold} B)"]
         return 0, []
+
+    def analyze_wpa3_downgrade_and_rsn(
+        self,
+        security_mode,
+        baseline_security=None,
+        rsn_sae_present=None,
+        rsn_wpa2_present=None,
+        rsn_sequence=None,
+        mad_values=None,
+        observed_val=None,
+        mad_k: float = 3.0,
+    ):
+        """Vector 8: WPA2/WPA3-SAE/WPA3-TM downgrade check using RSN IEs, management entropy, and MAD threshold."""
+        score = 0
+        reasons = []
+        sec = str(security_mode or "OPEN").strip().upper()
+        base = str(baseline_security or "").strip().upper()
+
+        if base and ("WPA3" in base or rsn_sae_present is False) and sec in {"OPEN", "WEP", "WPA", "WPA2", "WPA2-PSK"}:
+            score += 40
+            reasons.append(f"WPA3-SAE/Transition Mode downgrade mismatch (baseline={base or 'WPA3'}, observed={sec})")
+        elif base in {"WPA2", "WPA2-PSK"} and sec in {"OPEN", "WEP"}:
+            score += 35
+            reasons.append(f"WPA2 downgrade mismatch (baseline={base}, observed={sec})")
+
+        if rsn_sae_present is False and rsn_wpa2_present is True and ("WPA3" in base):
+            score += 20
+            reasons.append("RSN IE lacks WPA3-SAE AKM (00:0f:ac:08) while advertising WPA2-PSK")
+
+        entropy = management_frame_entropy(rsn_sequence) if rsn_sequence else None
+        if entropy is not None and entropy > 1.25:
+            score += 15
+            reasons.append(f"Elevated management-frame security transition entropy (H={entropy:.2f} bits)")
+
+        mad_info = None
+        if mad_values and observed_val is not None:
+            mad_info = mad_threshold(mad_values, k=mad_k)
+            if float(observed_val) > mad_info["threshold"]:
+                score += 15
+                reasons.append(
+                    f"MAD anomaly exceeded (obs={float(observed_val):.2f} > T={mad_info['threshold']:.2f})"
+                )
+
+        return min(100, score), reasons, {"entropy": entropy, "mad": mad_info}
     
     def calculate_overall_threat(self, network_data):
         """
@@ -349,6 +394,21 @@ class AdvancedThreatAnalyzer:
             total_score += bfs_score
             all_reasons.extend(bfs_reasons)
             vectors['beacon_frame_size'] = {'score': bfs_score, 'bfs_bytes': bfs_bytes}
+
+        # Optional Vector: WPA2/WPA3-SAE/WPA3-TM RSN Downgrade + Management Entropy + MAD
+        if any(k in network_data for k in ("baseline_security", "rsn_sae_present", "rsn_sequence", "mad_values")):
+            dg_score, dg_reasons, dg_meta = self.analyze_wpa3_downgrade_and_rsn(
+                network_data.get("security", "Open"),
+                baseline_security=network_data.get("baseline_security"),
+                rsn_sae_present=network_data.get("rsn_sae_present"),
+                rsn_wpa2_present=network_data.get("rsn_wpa2_present"),
+                rsn_sequence=network_data.get("rsn_sequence"),
+                mad_values=network_data.get("mad_values"),
+                observed_val=network_data.get("observed_mad_value"),
+            )
+            total_score += dg_score
+            all_reasons.extend(dg_reasons)
+            vectors['wpa3_downgrade'] = {'score': dg_score, **dg_meta}
 
         # Vector 7: Collaborative cloud reputation.  This is intentionally
         # evaluated before final scoring and remains a no-op in offline mode.

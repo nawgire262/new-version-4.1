@@ -17,6 +17,8 @@ LEGACY_REVIEW = PROCESSED_DIR / "legacy_dataset_for_review.csv"
 CLEAN_FILE = PROCESSED_DIR / "clean_wifi_dataset.csv"
 REPORT_FILE = REPORT_DIR / "dataset_quality_report.json"
 
+MIN_PER_CLASS = 15
+MIN_DISTINCT_SITES = 3
 MAC_RE = re.compile(r"^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$")
 PLACEHOLDER_PREFIXES = ("AA:BB:CC:", "DD:EE:FF:", "11:22:33:", "22:33:44:",
                         "33:44:55:", "44:55:66:", "00:11:22:", "66:77:88:")
@@ -49,12 +51,15 @@ def main():
 
     df = pd.read_csv(SOURCE, dtype={"BSSID": "string"})
     original_rows = len(df)
-    capture_file = RAW_DIR / "wifi_observations.csv"
-    if capture_file.exists() and capture_file.stat().st_size > 0:
-        captured = pd.read_csv(capture_file, dtype={"BSSID": "string"})
-        captured["source_file"] = capture_file.name
-        df["source_file"] = SOURCE.name
-        df = pd.concat([df, captured], ignore_index=True, sort=False)
+    for extra_name in ("wifi_observations_annotated.csv", "wifi_observations.csv"):
+        capture_file = RAW_DIR / extra_name
+        if capture_file.exists() and capture_file.stat().st_size > 0:
+            captured = pd.read_csv(capture_file, dtype={"BSSID": "string"})
+            captured["source_file"] = capture_file.name
+            if "source_file" not in df.columns:
+                df["source_file"] = SOURCE.name
+            df = pd.concat([df, captured], ignore_index=True, sort=False)
+    capture_included = any((RAW_DIR / n).exists() and (RAW_DIR / n).stat().st_size > 0 for n in ("wifi_observations_annotated.csv", "wifi_observations.csv"))
     required = ["SSID", "BSSID", "RSSI", "Channel", "Security", "AP_Count", "Signal_Var", "Label"]
     missing = [c for c in required if c not in df.columns]
     if missing:
@@ -91,6 +96,24 @@ def main():
     legacy["Channel"] = pd.to_numeric(legacy["Channel"], errors="coerce").astype("Int64")
     legacy["Timestamp"] = legacy.get("Timestamp", pd.Series([""] * len(legacy))).fillna("").astype(str)
     legacy["Session_ID"] = legacy.get("Session_ID", pd.Series([""] * len(legacy))).fillna("").astype(str)
+    # Enforce canonical Phase 1 metadata columns while keeping legacy aliases intact.
+    if "timestamp" in legacy.columns:
+        legacy["timestamp"] = legacy["timestamp"].fillna("").astype(str).str.strip()
+        legacy.loc[legacy["timestamp"].eq(""), "timestamp"] = legacy.loc[legacy["timestamp"].eq(""), "Timestamp"]
+    else:
+        legacy["timestamp"] = legacy["Timestamp"].astype(str).str.strip()
+    if "capture_session_id" in legacy.columns:
+        legacy["capture_session_id"] = legacy["capture_session_id"].fillna("").astype(str).str.strip()
+        legacy.loc[legacy["capture_session_id"].eq(""), "capture_session_id"] = legacy.loc[legacy["capture_session_id"].eq(""), "Session_ID"]
+    else:
+        legacy["capture_session_id"] = legacy["Session_ID"].astype(str).str.strip()
+    legacy["site_id"] = legacy.get("site_id", pd.Series([""] * len(legacy))).fillna("").astype(str).str.strip()
+    legacy["attack_type"] = legacy.get("attack_type", pd.Series([""] * len(legacy))).fillna("").astype(str).str.strip()
+    if "label" in legacy.columns:
+        legacy["label"] = legacy["label"].fillna("").astype(str).str.strip().str.title()
+        legacy.loc[legacy["label"].eq(""), "label"] = legacy.loc[legacy["label"].eq(""), "Label"]
+    else:
+        legacy["label"] = legacy["Label"]
     # Legacy rows lack capture provenance; never silently upgrade them.
     if "label_source" not in legacy.columns:
         legacy["label_source"] = "legacy_unverified"
@@ -112,7 +135,12 @@ def main():
         & legacy["AP_Count"].ge(1)
         & legacy["Signal_Var"].ge(0)
         & legacy["Label"].isin(["Legit", "Fake"])
+        & legacy["label"].isin(["Legit", "Fake"])
         & legacy["Channel"].notna()
+        & legacy["capture_session_id"].ne("")
+        & legacy["site_id"].ne("")
+        & legacy["timestamp"].ne("")
+        & ((legacy["label"] == "Legit") | legacy["attack_type"].ne(""))
     )
     verified = legacy["label_verified"] & ~legacy["synthetic_placeholder"]
     clean = legacy.loc[valid_structure & verified].copy()
@@ -120,21 +148,35 @@ def main():
     clean.to_csv(CLEAN_FILE, index=False)
 
     counts = clean["Label"].value_counts().to_dict() if not clean.empty else {}
+    distinct_sites = sorted(s for s in clean["site_id"].astype(str).str.strip().unique() if s) if not clean.empty else []
+    distinct_sessions = sorted(s for s in clean["capture_session_id"].astype(str).str.strip().unique() if s) if not clean.empty else []
+    real_legit = int(counts.get("Legit", 0))
+    real_fake = int(counts.get("Fake", 0))
+    if clean.empty or real_legit < MIN_PER_CLASS or real_fake < MIN_PER_CLASS:
+        status = "BLOCKED_NO_VERIFIED_DATA"
+    elif len(distinct_sites) < MIN_DISTINCT_SITES:
+        status = "BLOCKED_INSUFFICIENT_SITES"
+    else:
+        status = "READY_FOR_SPLIT"
+
     report = {
         "source_file": SOURCE.name,
-        "capture_file_included": capture_file.exists() and capture_file.stat().st_size > 0,
+        "capture_file_included": capture_included,
         "backup_file": backup.name,
         "input_rows": int(original_rows),
         "legacy_review_rows": int(len(legacy)),
         "structurally_valid_rows": int(valid_structure.sum()),
         "verified_non_placeholder_rows_eligible_for_training": int(len(clean)),
         "verified_label_counts": {str(k): int(v) for k, v in counts.items()},
+        "distinct_site_ids": distinct_sites,
+        "distinct_site_count": int(len(distinct_sites)),
+        "distinct_capture_session_count": int(len(distinct_sessions)),
         "unverified_legacy_rows": int((~legacy["label_verified"]).sum()),
         "placeholder_bssid_rows": int(legacy["synthetic_placeholder"].sum()),
         "rows_with_unknown_channel_mapping": int(legacy["Channel"].isna().sum()),
         "legacy_review_file": str(LEGACY_REVIEW.relative_to(ROOT)),
         "clean_training_file": str(CLEAN_FILE.relative_to(ROOT)),
-        "status": "BLOCKED_NO_VERIFIED_DATA" if clean.empty else "REVIEW_CLASS_COUNTS_AND_SPLIT",
+        "status": status,
         "warning": "No ground-truth labels were inferred or changed. Legacy rows are not considered field-verified.",
     }
     REPORT_FILE.write_text(json.dumps(report, indent=2), encoding="utf-8")

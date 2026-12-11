@@ -1,0 +1,143 @@
+{
+  "seed": 42,
+  "dry_run": false,
+  "steps": [
+    {
+      "step": "clean_research_dataset.py",
+      "exit_code": 0
+    },
+    {
+      "step": "split_research_dataset.py",
+      "exit_code": 1,
+      "status": "BLOCKED_ON_HUMAN_CAPTURE"
+    },
+    {
+      "step": "evaluation.py",
+      "exit_code": 2,
+      "status": "METRICS_WITHHELD"
+    },
+    {
+      "step": "validate_awid3.py --benchmark-all",
+      "exit_code": 0
+    },
+    {
+      "step": "xai_explain.audit_occlusion_vs_treeshap",
+      "exit_code": 0
+    },
+    {
+      "step": "performance_benchmark.py --scaling-benchmark",
+      "exit_code": 0
+    },
+    {
+      "step": "generate_research_report_assets.py",
+      "exit_code": 0
+    }
+  ],
+  "artifact_count": 26,
+  "artifacts": {
+    "results/ablation_metrics.csv": {
+      "sha256": "e2bc03b0816105594f9bc1b99bf03d557c5863be28816a4ce805c74e446d1549",
+      "bytes": 27990
+    },
+    "results/awid3_validation_metrics.csv": {
+      "sha256": "60d9736633cac92266fe002b2495d9e4ab4c6ae1b2a563a54c3eafb3a71136e0",
+      "bytes": 4988
+    },
+    "results/beacon_padding_comparison.png": {
+      "sha256": "3a2299eaf91ad0f81a28cf6b16ef36cf688ee1494bfd50acc046d7b2eadb62c0",
+      "bytes": 213169
+    },
+    "results/imbalance_metrics.csv": {
+      "sha256": "d278c1faf25d92a82a802e53438acc3aac3d36388fe0ac3d536a410b23ad18c6",
+      "bytes": 2860
+    },
+    "results/latency_footprint.csv": {
+      "sha256": "6bb6ee5198f8dcb1e7e14a5731fcd2e0c9d94575a134040f965968e27c7651a3",
+      "bytes": 730
+    },
+    "results/noise_fpr_curve.png": {
+      "sha256": "6a07a4d013d5da739ae978aa228d20742e4068cb1c7ef1902540cdb748b4f3f0",
+      "bytes": 257316
+    },
+    "results/rfe_pruning_curve.csv": {
+      "sha256": "3c343cd218518dbfdc4fe5cd275fd9a80bf3fcda3b9ab33585bb783cc58fc92d",
+      "bytes": 2694
+    },
+    "results/rfe_pruning_curve.png": {
+      "sha256": "1c7a5ce520dc87f4271628ee0fe1fe31256615debe93d914aa96ad969554d072",
+      "bytes": 162734
+    },
+    "results/selftest/cv_per_fold.csv": {
+      "sha256": "b5b94b4f37429667350cb20e15d1e2e7023c727e19220984883d426716e87807",
+      "bytes": 2558
+    },
+    "results/selftest/fpr_by_environment.csv": {
+      "sha256": "4998fb81e4d2b546cf4dc137458b5bfcce38f69ad73fa5f80cd61f290645e039",
+      "bytes": 220
+    },
+    "results/selftest/heldout_permutation_importance.json": {
+      "sha256": "7e540a5832fd984d6883f975fd878531c0c6646131996f0066a73e2bbeaf9e9e",
+      "bytes": 472
+    },
+    "results/selftest/results.md": {
+      "sha256": "c8fdd49c2bee73099eaf17e474008ef3a689132e4dc63ccb0eabb8914630db75",
+      "bytes": 2076
+    },
+    "results/selftest/run_config.json": {
+      "sha256": "95b33d748ce60af256d6a24324069c8c31ba3f1173c45113be60ba05c26d3f65",
+      "bytes": 212
+    },
+    "results/selftest/zero_day.csv": {
+      "sha256": "ead1588dbcd79a29bfc5dd71adf3b6f0c5ad91e285e012e8929459a77c8e11ad",
+      "bytes": 1730
+    },
+    "results/shap_summary.png": {
+      "sha256": "474d0f38a508c40110703bdba7099dc4c94979c31a4976a128ca61085fb981fb",
+      "bytes": 396282
+    },
+    "results/significance_tests.csv": {
+      "sha256": "d8b87af09516745553e7e3152856c7740b92994037b581f841cfc7b61946f553",
+      "bytes": 1860
+    },
+    "results/tables/ablation.tex": {
+      "sha256": "c48f416ba09df2f0f931b12d4768d43e72a475605182c549562648fde803dd61",
+      "bytes": 7877
+    },
+    "results/tables/awid3.tex": {
+      "sha256": "63fecee09dee497cfe0175dd1433cbdfd73ace1796ed64ca4959cc26e577aeb0",
+      "bytes": 2509
+    },
+    "results/tables/latency.tex": {
+      "sha256": "0107b8965266fa6c6fad118fb26546d66be5230a595681c77e9774a835909695",
+      "bytes": 717
+    },
+    "results/tables/sota_matrix.tex": {
+      "sha256": "b8b24677e38dff2bf88d6ac07b4f427796d4069591f2c956a67edf500a15cc78",
+      "bytes": 2659
+    },
+    "results/temporal_window_sweep.csv": {
+      "sha256": "86aa1f307effa77c6e27be27bd0df0c9449825bacc989ecaf52dcfd80ceb1e5a",
+      "bytes": 478
+    },
+    "results/temporal_window_sweep.png": {
+      "sha256": "93759a87335fe18af86b02c76aaa08dc8bf6c6fae6580f8df91b5a8d18127b72",
+      "bytes": 212125
+    },
+    "results/xai_correlation_audit.csv": {
+      "sha256": "0a38361f811583b474476f22a57d5b55664b8cd635551535907a36a610bb3dec",
+      "bytes": 268
+    },
+    "data/processed/clean_wifi_dataset.csv": {
+      "sha256": "982e54625fddbff3b9975bea543b866e69bd3c1db45e901843d6c42e26cde36a",
+      "bytes": 212
+    },
+    "data/processed/legacy_dataset_for_review.csv": {
+      "sha256": "f3e1038783d2f4e514fce6779ad66ded75d2b1d95d6d8f8d6a646c1f2f3b7605",
+      "bytes": 18987
+    },
+    "data/reports/dataset_quality_report.json": {
+      "sha256": "d9469cdf34cd9bba1a65cf3108c7a10a8b0cdb2dd81801e6ddba40d520266173",
+      "bytes": 812
+    }
+  }
+}

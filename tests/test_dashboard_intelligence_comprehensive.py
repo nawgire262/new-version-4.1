@@ -96,25 +96,8 @@ class ModelExplanationXAITests(unittest.TestCase):
         self.assertIsInstance(float(score[0]), float)
 
 
-class BehavioralIntelligenceTests(unittest.TestCase):
-    """Task C: Verify Privacy constraints, biometrics, over-efficiency, and access control."""
-
-    def test_biometrics_zero_plaintext_character_leakage(self):
-        from behavioral_biometrics import BehavioralBiometricsEngine, KeystrokeEvent
-
-        engine = BehavioralBiometricsEngine()
-        # Synthetic events with opaque tokens
-        events = [
-            KeystrokeEvent(key="k0", press_time_ms=0.0, release_time_ms=80.0),
-            KeystrokeEvent(key="k1", press_time_ms=120.0, release_time_ms=200.0),
-            KeystrokeEvent(key="k2", press_time_ms=240.0, release_time_ms=320.0),
-        ]
-        eval_res = engine.evaluate_session("test_user", events, total_duration_ms=400.0, backspace_count=0)
-        self.assertIsNotNone(eval_res)
-        self.assertGreater(eval_res.typing_speed_wpm, 0.0)
-        # Ensure no raw characters or passwords are leaked in the output object
-        eval_dict = eval_res.to_dict()
-        self.assertNotIn("password", str(eval_dict).lower())
+class LocalInteractionGuardTests(unittest.TestCase):
+    """Verify local over-efficiency detection and adaptive access control."""
 
     def test_over_efficiency_bot_detection(self):
         from over_efficiency_detector import OverEfficiencyDetector
@@ -136,18 +119,7 @@ class BehavioralIntelligenceTests(unittest.TestCase):
 
 
 class ThreatIntelligenceTests(unittest.TestCase):
-    """Task E: Verify threat intelligence provider status, safe API fallback, and caching."""
-
-    def test_cloud_providers_safe_degradation_without_keys(self):
-        from cloud_providers import check_bssid_all_providers
-
-        # Checking a dummy BSSID must return clean/unconfigured status without throwing an exception
-        res = check_bssid_all_providers("00:11:22:33:44:55")
-        self.assertIn("VirusTotal", res)
-        self.assertIn("AbuseIPDB", res)
-        self.assertIn("OpenPhish", res)
-        self.assertFalse(res["VirusTotal"].get("hit"))
-        self.assertFalse(res["AbuseIPDB"].get("hit"))
+    """Task E: Verify local threat cache file format."""
 
     def test_threat_cache_file_format(self):
         cache_path = ROOT / "threat_intelligence_cache.json"

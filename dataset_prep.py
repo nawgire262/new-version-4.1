@@ -28,11 +28,12 @@ import pandas as pd
 
 LABELED_DATASET = "training_dataset.csv"
 MIN_REAL_PER_CLASS = 15
+MIN_DISTINCT_SITES = 3
 REAL_SCAN_REQUIREMENT = (
-    "Real scans are still required before any detection score is meaningful: "
-    "capture your own hotspot cloned as an evil twin and label those BSSIDs Fake, "
+    "Real scans across >= 3 distinct sites (site_id) are still required before any detection score is meaningful: "
+    "capture your own hotspot cloned as an evil twin across multiple sites and label those BSSIDs Fake, "
     "and capture ordinary campus or office scans, including dense multi-AP SSIDs, and label those Legit. "
-    "Append the rows to training_dataset.csv and run evaluation.py again."
+    "Append verified rows to data/raw/wifi_observations_annotated.csv or training_dataset.csv and run evaluation.py again."
 )
 
 _PLACEHOLDER_PREFIXES = (
@@ -121,6 +122,13 @@ def prepare_dataset(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     data.loc[data["channel_was_khz"], "Channel"] = data.loc[data["channel_was_khz"], "Channel"] / 1000.0
     data["Channel"] = data["Channel"].round(3)
     data["synthetic_placeholder"] = data["BSSID"].map(is_placeholder_mac)
+    if "site_id" not in data.columns:
+        data["site_id"] = ""
+    data["site_id"] = data["site_id"].fillna("").astype(str).str.strip()
+    if "capture_session_id" not in data.columns:
+        data["capture_session_id"] = data["Session_ID"].fillna("").astype(str).str.strip() if "Session_ID" in data.columns else ""
+    else:
+        data["capture_session_id"] = data["capture_session_id"].fillna("").astype(str).str.strip()
     data["label_action"] = "kept"
     # Rows you captured and verified yourself must never be re-labelled by the
     # legacy heuristics below. Mark them label_source = field_verified.
@@ -153,6 +161,7 @@ def prepare_dataset(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     data.loc[inconsistent, "label_action"] = "relabeled_fake_open_placeholder"
     data = data.reset_index(drop=True)
     real = data.loc[~data["synthetic_placeholder"]]
+    site_ids = sorted(s for s in real["site_id"].astype(str).str.strip().unique() if s) if "site_id" in real.columns else []
     audit = {
         "rows_in": rows_in,
         "rows_out": int(len(data)),
@@ -165,6 +174,8 @@ def prepare_dataset(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "synthetic_placeholder_rows": int(data["synthetic_placeholder"].sum()),
         "real_legit_rows": int((real["Label"] == "Legit").sum()),
         "real_fake_rows": int((real["Label"] == "Fake").sum()),
+        "distinct_sites": int(len(site_ids)),
+        "site_ids": site_ids,
         "labels_after": {str(label): int(count) for label, count in data["Label"].value_counts().items()},
     }
     return data, audit
@@ -197,6 +208,13 @@ def quality_gate(frame: pd.DataFrame) -> tuple[bool, str]:
     if len(fake_rows) and placeholder_fake / len(fake_rows) > 0.5:
         reasons.append(
             f"{placeholder_fake} of {len(fake_rows)} Fake rows are hand-typed placeholder MACs, not captured evil twins."
+        )
+    site_series = real["site_id"].fillna("").astype(str).str.strip() if "site_id" in real.columns else pd.Series([], dtype=str)
+    distinct_sites = int(site_series[site_series.ne("")].nunique()) if len(site_series) else 0
+    if distinct_sites < MIN_DISTINCT_SITES:
+        reasons.append(
+            f"multi-site capture coverage has {distinct_sites} distinct site_id values; "
+            f"at least {MIN_DISTINCT_SITES} distinct site_id values are required."
         )
     if reasons:
         return False, " ".join(reasons)
@@ -231,15 +249,33 @@ def _channel_number_to_mhz(value: float) -> float:
     return 2437.0
 
 
-def map_awid3_frame(frame: pd.DataFrame) -> pd.DataFrame:
-    """Map AWID3 / real-capture CSV columns onto SentinelShield's Group A-D feature schema.
+def map_awid3_frame(frame: pd.DataFrame, management_only: bool = True) -> pd.DataFrame:
+    """Map AWID3/AWID2 real-capture CSV columns onto SentinelShield's Group A-D feature schema.
 
-    Never writes back to training_dataset.csv. Keeps real captures completely isolated.
+    When management_only=True and IEEE 802.11 frame type/subtype fields exist, filters
+    strictly to management-frame metadata (type == 0 or management subtypes).
+    Never writes back to training_dataset.csv. Keeps external captures isolated.
     """
     if frame is None or frame.empty:
         return pd.DataFrame(columns=["SSID", "BSSID", "RSSI", "Channel", "Security", "AP_Count", "Signal_Var", "Label"])
 
     lower_map = {col.strip().lower(): col for col in frame.columns}
+    work_in = frame
+    if management_only:
+        if "wlan.fc.type" in lower_map:
+            fc_type = pd.to_numeric(work_in[lower_map["wlan.fc.type"]], errors="coerce")
+            mgmt_mask = fc_type == 0
+            if mgmt_mask.any():
+                work_in = work_in.loc[mgmt_mask].copy()
+        elif "wlan.fc.type_subtype" in lower_map:
+            sub_col = work_in[lower_map["wlan.fc.type_subtype"]].astype(str).str.strip().str.lower()
+            mgmt_tokens = {f"0x{i:02x}" for i in range(16)} | {str(i) for i in range(16)} | {
+                "beacon", "probe_req", "probe_resp", "deauth", "disassoc", "auth", "assoc_req", "assoc_resp",
+            }
+            mgmt_mask = sub_col.isin(mgmt_tokens)
+            if mgmt_mask.any():
+                work_in = work_in.loc[mgmt_mask].copy()
+    frame = work_in
 
     def _pick(*candidates: str, default: object = None) -> pd.Series:
         for cand in candidates:
@@ -250,6 +286,9 @@ def map_awid3_frame(frame: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(index=frame.index)
     out["SSID"] = _pick("SSID", "wlan.ssid", "essid", default="Unknown_SSID").fillna("").astype(str)
     out["BSSID"] = _pick("BSSID", "wlan.bssid", "wlan.sa", "mac", default="00:00:00:00:00:00").map(canonical_bssid)
+    sess_raw = _pick("capture_session_id", "Session_ID", "session_id", default="").fillna("").astype(str).str.strip()
+    out["capture_session_id"] = sess_raw.where(sess_raw.ne(""), "awid_sess_" + (out["BSSID"] + "::" + out["SSID"]))
+    out["group_key"] = out["BSSID"].astype(str) + "::" + out["capture_session_id"].astype(str)
 
     raw_rssi = pd.to_numeric(_pick("RSSI", "radiotap.dbm_antsignal", "rssi_dbm", default=-65.0), errors="coerce").fillna(-65.0)
     out["RSSI"] = raw_rssi.astype(float)

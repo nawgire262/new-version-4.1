@@ -1,0 +1,60 @@
+\begin{table*}[t]
+\centering
+\caption{Feature and Model Ablation Summary (Leakage-Free Cross-Validation)}
+\label{tab:ablation}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Scenario} & \textbf{Configuration} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{FPR} \\
+\midrule
+Standard\_CV & F0 (BFS < TSV) & 87.39 $\pm$ 3.89\% & 79.46 $\pm$ 5.56\% & 92.22 $\pm$ 8.43\% & 85.09 $\pm$ 4.65\% & 15.71 $\pm$ 5.98\% \\
+Standard\_CV & F1 (Metadata) + M5 & 79.13 $\pm$ 3.64\% & 79.86 $\pm$ 11.00\% & 64.44 $\pm$ 4.97\% & 70.84 $\pm$ 3.61\% & 11.43 $\pm$ 7.32\% \\
+Standard\_CV & F2 (Signal/Spatial) + M5 & 95.65 $\pm$ 3.07\% & 94.49 $\pm$ 3.74\% & 94.44 $\pm$ 5.56\% & 94.41 $\pm$ 3.99\% & 3.57 $\pm$ 2.53\% \\
+Standard\_CV & F3 (A+B) + M5 & 96.52 $\pm$ 1.94\% & 95.61 $\pm$ 2.47\% & 95.56 $\pm$ 4.65\% & 95.52 $\pm$ 2.59\% & 2.86 $\pm$ 1.60\% \\
+Standard\_CV & F4 (A+B+C) + M1 (RF) & 99.57 $\pm$ 0.97\% & 98.95 $\pm$ 2.35\% & 100.00 $\pm$ 0.00\% & 99.46 $\pm$ 1.21\% & 0.71 $\pm$ 1.60\% \\
+Standard\_CV & F4 (A+B+C) + M2 (KNN) & 97.83 $\pm$ 2.17\% & 100.00 $\pm$ 0.00\% & 94.44 $\pm$ 5.56\% & 97.08 $\pm$ 2.94\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F4 (A+B+C) + M3 (IF) & 77.83 $\pm$ 3.22\% & 63.97 $\pm$ 3.44\% & 100.00 $\pm$ 0.00\% & 77.99 $\pm$ 2.53\% & 36.43 $\pm$ 5.30\% \\
+Standard\_CV & F4 (A+B+C) + M4 (RF+KNN) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F4 (A+B+C) + M5 (Stack) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F4 (A+B+C) + M6 (Full) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M1 (RF) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M2 (KNN) & 98.26 $\pm$ 1.82\% & 100.00 $\pm$ 0.00\% & 95.56 $\pm$ 4.65\% & 97.68 $\pm$ 2.45\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M3 (IF) & 79.13 $\pm$ 6.07\% & 65.81 $\pm$ 7.37\% & 100.00 $\pm$ 0.00\% & 79.20 $\pm$ 5.15\% & 34.29 $\pm$ 9.97\% \\
+Standard\_CV & F5 (All) + M4 (RF+KNN) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M5 (Stack) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M6 (Full) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M7 (XGBoost) & 98.70 $\pm$ 1.94\% & 98.00 $\pm$ 4.47\% & 98.89 $\pm$ 2.48\% & 98.38 $\pm$ 2.38\% & 1.43 $\pm$ 3.19\% \\
+Standard\_CV & F5 (All) + M8 (BS-iForest) & 69.13 $\pm$ 4.71\% & 56.11 $\pm$ 3.93\% & 100.00 $\pm$ 0.00\% & 71.82 $\pm$ 3.18\% & 50.71 $\pm$ 7.74\% \\
+Standard\_CV & F5 (All) + M9 (XGB+BS-iF Full) & 99.57 $\pm$ 0.97\% & 98.95 $\pm$ 2.35\% & 100.00 $\pm$ 0.00\% & 99.46 $\pm$ 1.21\% & 0.71 $\pm$ 1.60\% \\
+Standard\_CV & F5 (All) + M10 (SVM-RBF) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Standard\_CV & F5 (All) + M11 (MLP) & 91.30 $\pm$ 8.56\% & 89.47 $\pm$ 14.33\% & 91.11 $\pm$ 7.45\% & 89.67 $\pm$ 9.14\% & 8.57 $\pm$ 13.51\% \\
+Standard\_CV & F5 (All) + M12 (LightGBM) & 98.70 $\pm$ 1.94\% & 98.00 $\pm$ 4.47\% & 98.89 $\pm$ 2.48\% & 98.38 $\pm$ 2.38\% & 1.43 $\pm$ 3.19\% \\
+Standard\_CV & F5 (All) + M13 (iForest+LOF) & 95.65 $\pm$ 4.35\% & 90.69 $\pm$ 8.64\% & 100.00 $\pm$ 0.00\% & 94.94 $\pm$ 4.86\% & 7.14 $\pm$ 7.14\% \\
+Beacon\_Padding\_Evasion & F0 (BFS < TSV) & 58.26 $\pm$ 3.57\% & 43.46 $\pm$ 8.19\% & 17.78 $\pm$ 2.48\% & 25.01 $\pm$ 2.97\% & 15.71 $\pm$ 5.98\% \\
+Beacon\_Padding\_Evasion & F3 (A+B) + M5 & 96.52 $\pm$ 1.94\% & 95.61 $\pm$ 2.47\% & 95.56 $\pm$ 4.65\% & 95.52 $\pm$ 2.59\% & 2.86 $\pm$ 1.60\% \\
+Beacon\_Padding\_Evasion & F4 (A+B+C) + M5 (Stack) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Beacon\_Padding\_Evasion & F5 (All) + M5 (Stack) & 99.57 $\pm$ 0.97\% & 100.00 $\pm$ 0.00\% & 98.89 $\pm$ 2.48\% & 99.43 $\pm$ 1.28\% & 0.00 $\pm$ 0.00\% \\
+Beacon\_Padding\_Evasion & F5 (All) + M6 (Full) & 99.57 $\pm$ 0.97\% & 100.00 $\pm$ 0.00\% & 98.89 $\pm$ 2.48\% & 99.43 $\pm$ 1.28\% & 0.00 $\pm$ 0.00\% \\
+Beacon\_Padding\_Evasion & F5 (All) + M9 (XGB+BS-iF Full) & 99.57 $\pm$ 0.97\% & 98.95 $\pm$ 2.35\% & 100.00 $\pm$ 0.00\% & 99.46 $\pm$ 1.21\% & 0.71 $\pm$ 1.60\% \\
+Leave\_One\_Attack\_Out & F5 + M1 (RF Only) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M2 (KNN Only) & 95.20 $\pm$ 6.94\% & 100.00 $\pm$ 0.00\% & 87.78 $\pm$ 17.60\% & 92.59 $\pm$ 11.59\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M3 (Isolation Forest Only) & 79.64 $\pm$ 9.30\% & 67.23 $\pm$ 11.71\% & 100.00 $\pm$ 0.00\% & 79.94 $\pm$ 8.03\% & 33.36 $\pm$ 15.03\% \\
+Leave\_One\_Attack\_Out & F5 + M4 (RF+KNN Supervised) & 98.25 $\pm$ 4.30\% & 100.00 $\pm$ 0.00\% & 95.56 $\pm$ 10.89\% & 97.44 $\pm$ 6.28\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M5 (Full Stack) & 99.56 $\pm$ 1.07\% & 100.00 $\pm$ 0.00\% & 98.89 $\pm$ 2.72\% & 99.43 $\pm$ 1.41\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M6 (Full Stack + Rules) & 99.56 $\pm$ 1.07\% & 100.00 $\pm$ 0.00\% & 98.89 $\pm$ 2.72\% & 99.43 $\pm$ 1.41\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M7 (XGBoost) & 99.15 $\pm$ 2.09\% & 100.00 $\pm$ 0.00\% & 97.78 $\pm$ 5.44\% & 98.81 $\pm$ 2.92\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M8 (BS-iForest) & 72.68 $\pm$ 8.69\% & 59.76 $\pm$ 8.36\% & 100.00 $\pm$ 0.00\% & 74.53 $\pm$ 6.46\% & 44.81 $\pm$ 13.97\% \\
+Leave\_One\_Attack\_Out & F5 + M9 (XGB+BS-iF Full) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M10 (SVM-RBF) & 99.56 $\pm$ 1.07\% & 100.00 $\pm$ 0.00\% & 98.89 $\pm$ 2.72\% & 99.43 $\pm$ 1.41\% & 0.00 $\pm$ 0.00\% \\
+Leave\_One\_Attack\_Out & F5 + M11 (MLP) & 93.89 $\pm$ 6.58\% & 96.18 $\pm$ 4.38\% & 87.78 $\pm$ 15.44\% & 91.26 $\pm$ 10.16\% & 2.17 $\pm$ 2.38\% \\
+Leave\_One\_Attack\_Out & F5 + M12 (LightGBM) & 98.71 $\pm$ 2.15\% & 98.96 $\pm$ 2.55\% & 97.78 $\pm$ 5.44\% & 98.27 $\pm$ 2.95\% & 0.72 $\pm$ 1.77\% \\
+Leave\_One\_Attack\_Out & F5 + M13 (iForest+LOF) & 95.24 $\pm$ 3.41\% & 89.57 $\pm$ 6.99\% & 100.00 $\pm$ 0.00\% & 94.38 $\pm$ 3.91\% & 7.79 $\pm$ 5.54\% \\
+Multipath\_Noise\_10.0dBm & F0 (BFS < TSV) & 87.39 $\pm$ 3.89\% & 79.46 $\pm$ 5.56\% & 92.22 $\pm$ 8.43\% & 85.09 $\pm$ 4.65\% & 15.71 $\pm$ 5.98\% \\
+Multipath\_Noise\_10.0dBm & F1 (Metadata Only) & 79.13 $\pm$ 3.64\% & 79.86 $\pm$ 11.00\% & 64.44 $\pm$ 4.97\% & 70.84 $\pm$ 3.61\% & 11.43 $\pm$ 7.32\% \\
+Multipath\_Noise\_10.0dBm & F2 (Signal/Spatial Only) & 76.52 $\pm$ 9.65\% & 65.30 $\pm$ 10.63\% & 91.11 $\pm$ 3.04\% & 75.76 $\pm$ 8.00\% & 32.86 $\pm$ 14.59\% \\
+Multipath\_Noise\_10.0dBm & F3 (Metadata + Signal) & 90.00 $\pm$ 5.87\% & 83.01 $\pm$ 8.28\% & 94.44 $\pm$ 5.56\% & 88.23 $\pm$ 6.43\% & 12.86 $\pm$ 7.41\% \\
+Multipath\_Noise\_10.0dBm & F4 (A+B+C Stack) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Multipath\_Noise\_10.0dBm & F5 + M6 (Full SentinelShield) & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 100.00 $\pm$ 0.00\% & 0.00 $\pm$ 0.00\% \\
+Multipath\_Noise\_10.0dBm & F5 + M9 (XGB+BS-iF Full) & 99.13 $\pm$ 1.94\% & 98.00 $\pm$ 4.47\% & 100.00 $\pm$ 0.00\% & 98.95 $\pm$ 2.35\% & 1.43 $\pm$ 3.19\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
