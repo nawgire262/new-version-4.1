@@ -213,3 +213,95 @@ def load_clean_dataset(path: str | Path | None = None) -> tuple[pd.DataFrame, di
     audit["requested"] = str(requested)
     audit["source"] = str(source)
     return frame, audit
+
+
+def _channel_number_to_mhz(value: float) -> float:
+    freq = float(value)
+    if freq >= 10000:
+        return round(freq / 1000.0, 3)
+    if freq >= 2000:
+        return round(freq, 3)
+    ch = int(round(freq))
+    if 1 <= ch <= 13:
+        return float(2407 + 5 * ch)
+    if ch == 14:
+        return 2484.0
+    if 36 <= ch <= 165:
+        return float(5000 + 5 * ch)
+    return 2437.0
+
+
+def map_awid3_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Map AWID3 / real-capture CSV columns onto SentinelShield's Group A-D feature schema.
+
+    Never writes back to training_dataset.csv. Keeps real captures completely isolated.
+    """
+    if frame is None or frame.empty:
+        return pd.DataFrame(columns=["SSID", "BSSID", "RSSI", "Channel", "Security", "AP_Count", "Signal_Var", "Label"])
+
+    lower_map = {col.strip().lower(): col for col in frame.columns}
+
+    def _pick(*candidates: str, default: object = None) -> pd.Series:
+        for cand in candidates:
+            if cand.lower() in lower_map:
+                return frame[lower_map[cand.lower()]]
+        return pd.Series([default] * len(frame), index=frame.index)
+
+    out = pd.DataFrame(index=frame.index)
+    out["SSID"] = _pick("SSID", "wlan.ssid", "essid", default="Unknown_SSID").fillna("").astype(str)
+    out["BSSID"] = _pick("BSSID", "wlan.bssid", "wlan.sa", "mac", default="00:00:00:00:00:00").map(canonical_bssid)
+
+    raw_rssi = pd.to_numeric(_pick("RSSI", "radiotap.dbm_antsignal", "rssi_dbm", default=-65.0), errors="coerce").fillna(-65.0)
+    out["RSSI"] = raw_rssi.astype(float)
+
+    raw_ch = pd.to_numeric(_pick("Channel", "wlan_radio.frequency", "wlan_radio.channel", "frequency_mhz", default=2437.0), errors="coerce").fillna(2437.0)
+    out["Channel"] = raw_ch.map(_channel_number_to_mhz)
+
+    raw_sec = _pick("Security", "wlan.rsn.akms.type", "encryption", "privacy", default="WPA2")
+    out["Security"] = raw_sec.map(canonical_security)
+
+    # Raw labels: preserve detailed class while normalizing Legit vs Fake
+    raw_lbl = _pick("Label", "class", "label", "attack_type", default="Normal").fillna("Normal").astype(str).str.strip()
+    out["attack_label"] = raw_lbl
+    legit_tokens = {"normal", "legit", "benign", "safe", "0"}
+    out["Label"] = raw_lbl.map(lambda v: "Legit" if v.lower() in legit_tokens else "Fake")
+
+    # Derive AP_Count & Signal_Var across visible BSSIDs when omitted
+    ap_raw = pd.to_numeric(_pick("AP_Count", "ap_count", default=None), errors="coerce")
+    if ap_raw.isna().all():
+        bssid_per_ssid = out.groupby(out["SSID"].str.casefold())["BSSID"].transform("nunique").clip(lower=1)
+        out["AP_Count"] = bssid_per_ssid.astype(int)
+    else:
+        out["AP_Count"] = ap_raw.fillna(1).astype(int)
+
+    var_raw = pd.to_numeric(_pick("Signal_Var", "signal_var", default=None), errors="coerce")
+    if var_raw.isna().all():
+        bssid_var = out.groupby("BSSID")["RSSI"].transform("var").fillna(2.5)
+        out["Signal_Var"] = bssid_var.astype(float)
+    else:
+        out["Signal_Var"] = var_raw.fillna(2.5).astype(float)
+
+    # Optional Layer-2 / Group C & D AWID3 columns
+    out["bfs"] = pd.to_numeric(_pick("bfs", "BFS", "frame.len", default=240.0), errors="coerce").fillna(240.0)
+    out["beacon_interval"] = pd.to_numeric(_pick("beacon_interval", "Beacon_Interval", "wlan.fixed.beacon", default=100.0), errors="coerce").fillna(100.0)
+    out["supported_rates_count"] = pd.to_numeric(_pick("supported_rates_count", "Supported_Rates", default=8), errors="coerce").fillna(8).astype(int)
+    out["cipher_suites_count"] = pd.to_numeric(_pick("cipher_suites_count", "Cipher_Suites", default=1), errors="coerce").fillna(1).astype(int)
+
+    seq_raw = pd.to_numeric(_pick("seq_delta", "Seq_Delta", default=None), errors="coerce")
+    if seq_raw.isna().all() and "wlan.seq" in lower_map:
+        wlan_seq = pd.to_numeric(frame[lower_map["wlan.seq"]], errors="coerce").fillna(0).astype(int)
+        prev = wlan_seq.groupby(out["BSSID"]).shift(1).fillna(wlan_seq).astype(int)
+        out["seq_delta"] = ((wlan_seq - prev) & 0xFFF).astype(int)
+    else:
+        out["seq_delta"] = seq_raw.fillna(1).astype(int)
+
+    deauth_raw = pd.to_numeric(_pick("deauth_count", "Deauth_Count", default=None), errors="coerce")
+    if deauth_raw.isna().all() and "wlan.fc.type_subtype" in lower_map:
+        sub = frame[lower_map["wlan.fc.type_subtype"]].astype(str).str.lower()
+        is_deauth = sub.isin({"0x0c", "0x0a", "12", "10", "deauth", "disassoc"}).astype(int)
+        out["deauth_count"] = (is_deauth.groupby(out["BSSID"]).transform("sum")).astype(int)
+    else:
+        out["deauth_count"] = deauth_raw.fillna(0).astype(int)
+
+    out["label_source"] = "real_capture_external"
+    return out.reset_index(drop=True)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import random
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -32,6 +33,11 @@ ATTACK_SCENARIOS = {
         "security_override": None,
         "deauth_burst": False,
         "cloud_threat": False,
+        "default_bfs": 86,
+        "beacon_interval": 100,
+        "supported_rates": 6,
+        "cipher_suites": 1,
+        "deauth_count": 2,
         "expected_findings": [
             "BSSID density anomaly (multiple BSSIDs for target SSID)",
             "Path loss model violation: implausible proximity to receiver",
@@ -52,6 +58,11 @@ ATTACK_SCENARIOS = {
         "security_override": "OPEN",
         "deauth_burst": False,
         "cloud_threat": False,
+        "default_bfs": 82,
+        "beacon_interval": 100,
+        "supported_rates": 4,
+        "cipher_suites": 0,
+        "deauth_count": 3,
         "expected_findings": [
             "Severe security downgrade mismatch: WPA2/WPA3 -> OPEN (95 points)",
             "Unencrypted open portal vulnerability flag",
@@ -72,6 +83,11 @@ ATTACK_SCENARIOS = {
         "security_override": None,
         "deauth_burst": True,
         "cloud_threat": False,
+        "default_bfs": 88,
+        "beacon_interval": 102,
+        "supported_rates": 6,
+        "cipher_suites": 1,
+        "deauth_count": 185,
         "expected_findings": [
             "Layer-2 active deauth packet storm (> 180 frames detected)",
             "Temporal RSSI instability (variance > 45 dB)",
@@ -92,6 +108,11 @@ ATTACK_SCENARIOS = {
         "security": "OPEN",
         "deauth_burst": False,
         "cloud_threat": True,
+        "default_bfs": 84,
+        "beacon_interval": 100,
+        "supported_rates": 4,
+        "cipher_suites": 0,
+        "deauth_count": 1,
         "expected_findings": [
             "Cloud reputation hit: 95/100 risk score on global threat databases",
             "Associated with credential harvesting campaign (OpenPhish / AbuseIPDB)",
@@ -111,12 +132,89 @@ ATTACK_SCENARIOS = {
         "security_override": "OPEN",
         "deauth_burst": True,
         "cloud_threat": True,
+        "default_bfs": 80,
+        "beacon_interval": 150,
+        "supported_rates": 4,
+        "cipher_suites": 0,
+        "deauth_count": 210,
         "expected_findings": [
             "All detection engines simultaneously triggered",
             "Rule fusion score: 98% (CRITICAL)",
             "ML Ensemble anomaly confidence: 99.4%",
             "Novelty multi-signal corroboration verified",
             "Immediate multi-channel incident response dispatch",
+        ],
+    },
+    "channel_hopping_twin": {
+        "name": "6. Channel-Hopping Evil Twin",
+        "description": (
+            "Attacker clones a legitimate SSID on an unexpected non-overlapping channel to evade naive channel-pinned monitors."
+        ),
+        "target_type": "clone_existing",
+        "spoofed_bssid": "DE:AD:BE:EF:00:06",
+        "rssi": -54.0,
+        "channel_offset": 5,
+        "security_override": None,
+        "deauth_burst": False,
+        "cloud_threat": False,
+        "default_bfs": 89,
+        "beacon_interval": 80,
+        "supported_rates": 6,
+        "cipher_suites": 1,
+        "deauth_count": 4,
+        "expected_findings": [
+            "Channel mismatch against trusted AP fingerprint",
+            "Beacon interval deviation from 100 TU standard",
+            "BSSID density anomaly on target SSID",
+        ],
+    },
+    "stealth_attenuated": {
+        "name": "7. Attenuated Stealth Evil Twin",
+        "description": (
+            "Attacker matches legitimate RSSI power and hardware vendor OUI while operating a rogue software AP."
+        ),
+        "target_type": "clone_existing",
+        "spoofed_bssid": "AC:86:74:EE:00:07",
+        "rssi": -62.0,
+        "channel_offset": 0,
+        "security_override": None,
+        "deauth_burst": False,
+        "cloud_threat": False,
+        "default_bfs": 87,
+        "beacon_interval": 120,
+        "supported_rates": 6,
+        "cipher_suites": 1,
+        "deauth_count": 6,
+        "seq_delta": 95,
+        "expected_findings": [
+            "Temporal RSSI drift and variance discrepancy",
+            "Structural Layer-2 beacon timing/rate difference",
+            "Small software-AP Beacon Frame Size (unless padded)",
+        ],
+    },
+    "wpa3_transition_downgrade": {
+        "name": "8. WPA3-SAE Transition Mode Downgrade Attack",
+        "description": (
+            "Attacker clones a WPA3-SAE / Transition Mode enterprise SSID and forces downgrade to WPA2-PSK/OPEN "
+            "while injecting out-of-sequence beacon frames (Tareef et al., PLOS ONE 2025)."
+        ),
+        "target_type": "clone_existing",
+        "spoofed_bssid": "DE:AD:BE:EF:00:08",
+        "rssi": -44.0,
+        "channel_offset": 0,
+        "security_override": "WPA2",
+        "deauth_burst": True,
+        "cloud_threat": False,
+        "default_bfs": 84,
+        "beacon_interval": 100,
+        "supported_rates": 6,
+        "cipher_suites": 1,
+        "deauth_count": 36,
+        "seq_delta": 180,
+        "expected_findings": [
+            "WPA3-SAE / Transition Mode downgrade mismatch (WPA3 -> WPA2/OPEN)",
+            "802.11 beacon sequence-number jump anomaly (delta SC > 50)",
+            "Pre-connection deauthentication burst forcing client re-association",
         ],
     },
 }
@@ -133,19 +231,35 @@ class AttackSimulator:
         scenario_key: str,
         current_df: pd.DataFrame,
         target_ssid: Optional[str] = None,
+        pad_beacon: bool = False,
+        random_state: Optional[int] = None,
     ) -> pd.DataFrame:
-        """Create a modified scan dataframe containing the synthesized attack alongside legitimate networks."""
+        """Create a modified scan dataframe containing the synthesized attack alongside legitimate networks.
+
+        Parameters
+        ----------
+        pad_beacon:
+            When True, the simulated Evil Twin pads its 802.11 Beacon Frame Size (BFS)
+            with synthetic vendor IEs to match the target legitimate hardware AP (~210-300 B),
+            evading standalone BFS < TSV detectors (Alotaibi & Elleithy, 2015).
+        """
         scenario = ATTACK_SCENARIOS.get(scenario_key)
         if not scenario:
             raise ValueError(f"Unknown scenario key: {scenario_key}")
 
+        rng = random.Random(random_state) if random_state is not None else None
         df = current_df.copy() if not current_df.empty else self._generate_fallback_baseline()
+        if "BFS" not in df.columns:
+            df["BFS"] = [248 if idx % 2 == 0 else 264 for idx in range(len(df))]
 
         # Determine target to clone
+        target_bfs = 252
         if scenario.get("target_type") == "custom":
             ssid = scenario.get("custom_ssid", "Rogue_Public_WiFi")
             channel = scenario.get("channel", 6)
             security = scenario.get("security", "OPEN")
+            if "BFS" in df.columns and not df["BFS"].dropna().empty:
+                target_bfs = int(round(float(df["BFS"].dropna().median())))
         else:
             if target_ssid and any(df["SSID"].astype(str) == target_ssid):
                 target_row = df[df["SSID"].astype(str) == target_ssid].iloc[0]
@@ -157,9 +271,16 @@ class AttackSimulator:
                 channel = 1
             original_security = str(target_row.get("Security", "WPA2-PSK"))
             security = scenario.get("security_override") or original_security
+            raw_target_bfs = target_row.get("BFS")
+            if raw_target_bfs is not None and pd.notna(raw_target_bfs):
+                target_bfs = int(round(float(raw_target_bfs)))
 
         spoofed_bssid = scenario["spoofed_bssid"]
         rssi = scenario["rssi"]
+        base_software_bfs = int(scenario.get("default_bfs", 86))
+        if rng is not None:
+            base_software_bfs += rng.randint(-4, 4)
+        rogue_bfs = int(target_bfs + (rng.randint(-2, 2) if rng else 0)) if pad_beacon else base_software_bfs
 
         # Synthetic rogue AP row with comprehensive telemetry
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -193,11 +314,31 @@ class AttackSimulator:
                 f"Cloud Threat Intelligence match: BSSID {spoofed_bssid} is blacklisted by 14 threat intelligence feeds; "
                 "Associated with known wireless credential theft infrastructure."
             )
+        elif scenario_key == "channel_hopping_twin":
+            base_risk = 84.0
+            reasons = (
+                f"Channel-hopping Evil Twin on SSID '{ssid}': shifted to channel {channel} "
+                "with abnormal beacon timing and BSSID density conflict."
+            )
+        elif scenario_key == "stealth_attenuated":
+            base_risk = 78.0
+            reasons = (
+                f"Stealth attenuated Evil Twin on SSID '{ssid}': cloned vendor OUI and matched RSSI ({rssi:.0f} dBm) "
+                "while exhibiting structural beacon and temporal drift discrepancies."
+            )
+        elif scenario_key == "wpa3_transition_downgrade":
+            base_risk = 91.0
+            reasons = (
+                f"WPA3-SAE / Transition Mode downgrade on SSID '{ssid}': advertising {security} against "
+                "WPA3 baseline with anomalous 802.11 sequence-number gap (delta SC > 50)."
+            )
         else:
             reasons = (
                 "FULL ATTACK CHAIN DETECTED: Evil Twin clone + Open security downgrade + "
                 "Active Layer-2 deauth storm + Global threat intelligence blacklisted MAC."
             )
+
+        seq_delta = int(scenario.get("seq_delta", 160 if is_deauth else 65))
 
         rogue_row: Dict[str, Any] = {
             "SSID": ssid,
@@ -225,6 +366,13 @@ class AttackSimulator:
             "Threat_Score": base_risk,
             "Threat_Level": "CRITICAL",
             "AP_Count": 2,
+            "BFS": rogue_bfs,
+            "BFS_Padded": bool(pad_beacon),
+            "Beacon_Interval": int(scenario.get("beacon_interval", 100)),
+            "Supported_Rates": int(scenario.get("supported_rates", 6)),
+            "Cipher_Suites": int(scenario.get("cipher_suites", 1)),
+            "Deauth_Count": int(scenario.get("deauth_count", 185 if is_deauth else 2)),
+            "Seq_Delta": seq_delta,
             "Signal_Fluctuation": 34.0 if is_deauth else 12.0,
             "Signal_History": f"{rssi},{rssi+8},{rssi-12},{rssi+4}",
             "Signal_Variance": 52.4 if is_deauth else 8.5,
@@ -274,6 +422,12 @@ class AttackSimulator:
                 "Combined_Risk": 4.5,
                 "Threat_Level": "SAFE",
                 "AP_Count": 1,
+                "BFS": 248,
+                "Beacon_Interval": 100,
+                "Supported_Rates": 12,
+                "Cipher_Suites": 2,
+                "Deauth_Count": 0,
+                "Seq_Delta": 1,
                 "Scan_Time": datetime.now(timezone.utc).isoformat(),
                 "Reasons": "Legitimate established enterprise AP",
             },
@@ -289,6 +443,12 @@ class AttackSimulator:
                 "Combined_Risk": 3.8,
                 "Threat_Level": "SAFE",
                 "AP_Count": 1,
+                "BFS": 264,
+                "Beacon_Interval": 100,
+                "Supported_Rates": 12,
+                "Cipher_Suites": 2,
+                "Deauth_Count": 0,
+                "Seq_Delta": 1,
                 "Scan_Time": datetime.now(timezone.utc).isoformat(),
                 "Reasons": "Standard indoor access point",
             },

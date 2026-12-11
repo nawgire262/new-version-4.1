@@ -21,20 +21,75 @@ LOGGER = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Lazy Scapy import (avoids 2+ second startup latency when monitor is not active)
 # ---------------------------------------------------------------------------
-sniff = Dot11 = Dot11Deauth = Dot11Disas = RadioTap = None
+sniff = Dot11 = Dot11Deauth = Dot11Disas = RadioTap = Dot11Beacon = Dot11Elt = None
 _SCAPY_OK = None
 
 
 def _get_scapy():
-    global sniff, Dot11, Dot11Deauth, Dot11Disas, RadioTap, _SCAPY_OK
+    global sniff, Dot11, Dot11Deauth, Dot11Disas, RadioTap, Dot11Beacon, Dot11Elt, _SCAPY_OK
     if sniff is None:
         try:
-            from scapy.all import sniff as _s, Dot11 as _d, Dot11Deauth as _dd, Dot11Disas as _ds, RadioTap as _rt
-            sniff, Dot11, Dot11Deauth, Dot11Disas, RadioTap = _s, _d, _dd, _ds, _rt
+            from scapy.all import (
+                sniff as _s,
+                Dot11 as _d,
+                Dot11Deauth as _dd,
+                Dot11Disas as _ds,
+                RadioTap as _rt,
+                Dot11Beacon as _db,
+                Dot11Elt as _de,
+            )
+            sniff, Dot11, Dot11Deauth, Dot11Disas, RadioTap, Dot11Beacon, Dot11Elt = (
+                _s, _d, _dd, _ds, _rt, _db, _de
+            )
             _SCAPY_OK = True
         except ImportError:
             _SCAPY_OK = False
     return sniff, Dot11, Dot11Deauth, Dot11Disas, RadioTap
+
+
+def extract_beacon_frame_size(packet: Any) -> int | None:
+    """Extract raw IEEE 802.11 Beacon Frame Size (BFS) in bytes."""
+    if packet is None:
+        return None
+    if isinstance(packet, (bytes, bytearray)):
+        return len(packet)
+    _, dot11_cls, _, _, _ = _get_scapy()
+    if dot11_cls is not None and hasattr(packet, "haslayer") and packet.haslayer(dot11_cls):
+        dot11 = packet.getlayer(dot11_cls)
+        if getattr(dot11, "type", -1) == 0 and getattr(dot11, "subtype", -1) == 8:
+            try:
+                return len(bytes(dot11))
+            except Exception:
+                return len(packet)
+    return None
+
+
+def extract_beacon_metadata(packet: Any) -> dict[str, Any]:
+    """Extract BFS and structural 802.11 beacon fields (interval, rates, ciphers)."""
+    meta: dict[str, Any] = {
+        "bfs": extract_beacon_frame_size(packet),
+        "beacon_interval": None,
+        "supported_rates_count": 0,
+        "cipher_suites_count": 0,
+    }
+    if packet is None or not hasattr(packet, "haslayer"):
+        return meta
+    _get_scapy()
+    if Dot11Beacon is not None and packet.haslayer(Dot11Beacon):
+        meta["beacon_interval"] = getattr(packet.getlayer(Dot11Beacon), "beacon_interval", None)
+    if Dot11Elt is not None and packet.haslayer(Dot11Elt):
+        elt = packet.getlayer(Dot11Elt)
+        while elt is not None and isinstance(elt, Dot11Elt):
+            eid = getattr(elt, "ID", None)
+            info = getattr(elt, "info", b"") or b""
+            if eid in (1, 50):
+                meta["supported_rates_count"] += len(info)
+            elif eid == 48:
+                meta["cipher_suites_count"] += 1
+            elif eid == 221 and info.startswith(b"\x00P\xf2\x01"):
+                meta["cipher_suites_count"] += 1
+            elt = elt.payload if hasattr(elt, "payload") else None
+    return meta
 
 
 def is_available() -> bool:
@@ -65,8 +120,11 @@ class _PacketAccumulator:
         self.window_seconds = max(2.0, float(window_seconds))
         # per-BSSID deauth timestamps
         self._deauth_times: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=500))
-        # per-BSSID previous sequence number
+        # per-BSSID previous sequence number & sequence-gap telemetry (delta SC)
         self._seq_tracker: dict[str, int] = {}
+        self._seq_gap_stats: dict[str, dict[str, int]] = {}
+        # per-BSSID beacon frame stats (BFS, beacon interval, rates, ciphers)
+        self._beacon_stats: dict[str, dict[str, Any]] = {}
         # flagged events: list of {"bssid", "event", "detail"}
         self._events: list[dict[str, str]] = []
         self._lock = threading.Lock()
@@ -134,19 +192,22 @@ class _PacketAccumulator:
                     })
             return
 
-        # ── Feature 2: beacon sequence-number anomaly (Paper 6) ─────────
+        # ── Feature 2: beacon sequence-number anomaly (Paper 6 / delta SC) ─────────
         if getattr(dot11, "type", -1) == 0 and getattr(dot11, "subtype", -1) == 8:
             # beacon frame
             seq_raw = getattr(dot11, "SC", 0) or 0
             seq = (seq_raw >> 4) & 0xFFF
+            delta = 0
+            is_jump = False
             if bssid and bssid in self._seq_tracker:
                 prev = self._seq_tracker[bssid]
                 delta = (seq - prev) & (self._SEQ_WRAP - 1)
-                if self._SEQ_JUMP_MIN < delta < self._SEQ_JUMP_MAX:
+                if self._SEQ_JUMP_MIN <= delta < self._SEQ_JUMP_MAX:
                     pass  # normal increment
                 elif delta == 0:
                     pass  # retransmit or same frame
                 else:
+                    is_jump = True
                     with self._lock:
                         self._events.append({
                             "bssid": bssid,
@@ -158,8 +219,34 @@ class _PacketAccumulator:
                             ),
                         })
             self._seq_tracker[bssid] = seq
+            if bssid:
+                meta = extract_beacon_metadata(packet)
+                meta["seq_num"] = seq
+                meta["seq_delta"] = delta
+                with self._lock:
+                    prev_gap = self._seq_gap_stats.get(bssid, {"max_seq_delta": 0, "seq_jump_count": 0, "last_seq_delta": 0})
+                    self._seq_gap_stats[bssid] = {
+                        "last_seq_delta": delta,
+                        "max_seq_delta": max(prev_gap["max_seq_delta"], delta),
+                        "seq_jump_count": prev_gap["seq_jump_count"] + (1 if is_jump else 0),
+                    }
+                    meta["max_seq_delta"] = self._seq_gap_stats[bssid]["max_seq_delta"]
+                    meta["seq_jump_count"] = self._seq_gap_stats[bssid]["seq_jump_count"]
+                    self._beacon_stats[bssid] = meta
 
     # ------------------------------------------------------------------
+    def get_beacon_stats(self, bssid: str) -> dict[str, Any] | None:
+        key = str(bssid or "").upper()
+        with self._lock:
+            stats = self._beacon_stats.get(key)
+            return dict(stats) if stats else None
+
+    def get_sequence_gap_stats(self, bssid: str) -> dict[str, int] | None:
+        key = str(bssid or "").upper()
+        with self._lock:
+            stats = self._seq_gap_stats.get(key)
+            return dict(stats) if stats else None
+
     def drain_events(self) -> list[dict[str, str]]:
         """Return and clear accumulated events."""
         with self._lock:
@@ -245,6 +332,22 @@ def start_monitor(interface: str = "wlan0mon", window_seconds: float = 20.0) -> 
         return False
     _get_accumulator(interface, window_seconds)
     return True
+
+
+def get_beacon_stats(bssid: str) -> dict[str, Any] | None:
+    """Return latest observed Layer-2 beacon metadata (BFS, interval, rates, ciphers)."""
+    with _acc_lock:
+        if _accumulator is None:
+            return None
+        return _accumulator.get_beacon_stats(bssid)
+
+
+def get_sequence_gap_stats(bssid: str) -> dict[str, int] | None:
+    """Return Layer-2 sequence-number delta (delta SC) statistics for a BSSID."""
+    with _acc_lock:
+        if _accumulator is None:
+            return None
+        return _accumulator.get_sequence_gap_stats(bssid)
 
 
 def stop_monitor() -> None:

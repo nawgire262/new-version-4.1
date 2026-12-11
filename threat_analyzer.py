@@ -22,13 +22,23 @@ except ImportError:
     get_threat_intelligence = None
 
 
+try:
+    from scapy_capture import extract_beacon_frame_size as _scapy_extract_bfs
+except ImportError:
+    _scapy_extract_bfs = None
+
+
+DEFAULT_BFS_TSV = 150  # Alotaibi & Elleithy (2015) baseline Threshold Size Value in bytes
+
+
 class AdvancedThreatAnalyzer:
     """Multi-vector threat scoring engine"""
-    
-    def __init__(self):
+
+    def __init__(self, bfs_tsv: int = DEFAULT_BFS_TSV):
         self.threat_history = defaultdict(list)
         self.mac_vendor_db = self._load_mac_vendors()
         self.legitimate_ssids = set()
+        self.bfs_tsv = int(bfs_tsv)
         self.cloud_intelligence = get_threat_intelligence() if get_threat_intelligence else None
         
     def _load_mac_vendors(self):
@@ -223,6 +233,41 @@ class AdvancedThreatAnalyzer:
             reasons.append(f"Unknown MAC vendor ({vendor_prefix})")
         
         return threat_score, reasons
+
+    @staticmethod
+    def extract_bfs(network_data):
+        """Extract Beacon Frame Size (bytes) from dict fields or raw Scapy frame."""
+        if not isinstance(network_data, dict):
+            return _scapy_extract_bfs(network_data) if _scapy_extract_bfs else None
+        for key in ("bfs", "BFS", "beacon_frame_size"):
+            val = network_data.get(key)
+            if val is not None:
+                try:
+                    return int(float(val))
+                except (TypeError, ValueError):
+                    pass
+        raw_frame = network_data.get("raw_beacon_bytes") or network_data.get("beacon_packet")
+        if raw_frame is not None:
+            if isinstance(raw_frame, (bytes, bytearray)):
+                return len(raw_frame)
+            if _scapy_extract_bfs is not None:
+                return _scapy_extract_bfs(raw_frame)
+        return None
+
+    def analyze_beacon_frame_size(self, bfs, tsv=None):
+        """
+        Vector 7 (2015 IEEE BFS baseline): Flag abnormally small software-AP
+        beacon frames below Threshold Size Value (TSV).
+        """
+        threshold = self.bfs_tsv if tsv is None else int(tsv)
+        if bfs is None:
+            return 0, []
+        bfs_val = int(bfs)
+        if bfs_val < threshold * 0.70:
+            return 25, [f"Small Beacon Frame Size ({bfs_val} B < TSV {threshold} B; software rogue AP signature)"]
+        if bfs_val < threshold:
+            return 15, [f"Beacon Frame Size below threshold ({bfs_val} B < TSV {threshold} B)"]
+        return 0, []
     
     def calculate_overall_threat(self, network_data):
         """
@@ -296,6 +341,14 @@ class AdvancedThreatAnalyzer:
         total_score += score
         all_reasons.extend(reasons)
         vectors['vendor'] = {'score': score}
+
+        # Optional Vector: Beacon Frame Size (BFS) if captured/provided
+        bfs_bytes = self.extract_bfs(network_data)
+        if bfs_bytes is not None:
+            bfs_score, bfs_reasons = self.analyze_beacon_frame_size(bfs_bytes)
+            total_score += bfs_score
+            all_reasons.extend(bfs_reasons)
+            vectors['beacon_frame_size'] = {'score': bfs_score, 'bfs_bytes': bfs_bytes}
 
         # Vector 7: Collaborative cloud reputation.  This is intentionally
         # evaluated before final scoring and remains a no-op in offline mode.

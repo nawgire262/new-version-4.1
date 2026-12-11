@@ -1,0 +1,2 @@
+trials,ml_inference_mean_ms,ml_inference_p95_ms,xai_local_occlusion_mean_ms,xai_local_occlusion_p95_ms,total_combined_mean_ms,total_combined_p95_ms,core_models_disk_mb,all_artifacts_disk_mb,loaded_ram_footprint_mb
+200,42.5344,88.2397,41.6372,81.806,84.1716,166.2526,1.8776,1.8792,1.0903
