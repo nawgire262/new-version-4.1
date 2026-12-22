@@ -1,0 +1,151 @@
+{
+  "framework_name": "Multi-Parameter Wi-Fi Detection Framework",
+  "theme": "monochrome_bw",
+  "figure_count": 11,
+  "figures": {
+    "fig01_architecture": {
+      "file_png": "results/paper_figures_bw/fig01_architecture.png",
+      "file_pdf": "results/paper_figures_bw/fig01_architecture.pdf",
+      "paper_section": "Section III-A (System Architecture)",
+      "chart_type": "architecture_diagram",
+      "source_files": [
+        "scan_controller.py",
+        "ml_ensemble.py",
+        "evidence_fusion.py",
+        "xai_explain.py",
+        "dashboard.py"
+      ],
+      "data_status": "VERIFIED_REAL",
+      "suggested_ieee_caption": "End-to-end architecture of the client-side SentinelShield Multi-Parameter Wi-Fi Detection Framework operating locally without cloud dependencies.",
+      "sha256": "338fff96c1b0c6d311c571b93b4e25cc78cedc257a9ea6503a728dda06243c6f"
+    },
+    "fig02_workflow_flowchart": {
+      "file_png": "results/paper_figures_bw/fig02_workflow_flowchart.png",
+      "file_pdf": "results/paper_figures_bw/fig02_workflow_flowchart.pdf",
+      "paper_section": "Section III-B (Operational Decision Pipeline)",
+      "chart_type": "workflow_flowchart",
+      "source_files": [
+        "scan_controller.py",
+        "adaptive_thresholds.py",
+        "database_manager.py"
+      ],
+      "data_status": "VERIFIED_REAL",
+      "suggested_ieee_caption": "Runtime decision workflow inside ScanController from passive multi-pass radio acquisition to adaptive risk triage and SHA-256 SQLite persistence.",
+      "sha256": "11bc331aebdfb63d6eb2ad4527b3fca8de2153532774cb5b0b3a1067318720bd"
+    },
+    "fig03_model_comparison_bar": {
+      "file_png": "results/paper_figures_bw/fig03_model_comparison_bar.png",
+      "file_pdf": "results/paper_figures_bw/fig03_model_comparison_bar.pdf",
+      "paper_section": "Section V-A (Baseline & Ensemble Benchmark)",
+      "chart_type": "grouped_bar",
+      "source_files": [
+        "results/ablation_metrics.csv",
+        "results/selftest/cv_per_fold.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Grouped comparison of individual classifiers and SentinelShield hybrid ensembles under session-grouped cross-validation (95% confidence intervals shown).",
+      "sha256": "9918fdfbcb78120cb9b69e23c0d686ff694ea06ddff38a32179b25fa73d62f3a"
+    },
+    "fig04_ablation_zeroday_bar": {
+      "file_png": "results/paper_figures_bw/fig04_ablation_zeroday_bar.png",
+      "file_pdf": "results/paper_figures_bw/fig04_ablation_zeroday_bar.pdf",
+      "paper_section": "Section V-B (Feature Ablation & Zero-Day Generalization)",
+      "chart_type": "grouped_bar_two_panel",
+      "source_files": [
+        "results/ablation_metrics.csv",
+        "results/selftest/zero_day.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Incremental feature-group ablation performance (A) and leave-one-attack-out zero-day detection recall across unseen attack families (B).",
+      "sha256": "1eb93bf9c18c784459fe516e8afeff83968bbf3d3a8a4d5c92e8f8c0b93de942"
+    },
+    "fig05_noise_fpr_twoline": {
+      "file_png": "results/paper_figures_bw/fig05_noise_fpr_twoline.png",
+      "file_pdf": "results/paper_figures_bw/fig05_noise_fpr_twoline.pdf",
+      "paper_section": "Section V-C (Multipath Noise & Environment Robustness)",
+      "chart_type": "two_line",
+      "source_files": [
+        "results/ablation_metrics.csv",
+        "results/selftest/fpr_by_environment.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Two-line false-positive rate (FPR) comparison across injected multipath noise (A) and quiet versus crowded RF environments (B).",
+      "sha256": "7da83db2847d6b89314cd385e2c1097ca7c23b2c72619d4ee9b9f60d2fed7edc"
+    },
+    "fig06_scan_latency_twoline": {
+      "file_png": "results/paper_figures_bw/fig06_scan_latency_twoline.png",
+      "file_pdf": "results/paper_figures_bw/fig06_scan_latency_twoline.pdf",
+      "paper_section": "Section V-D (Runtime Latency & Resource Scaling)",
+      "chart_type": "two_line",
+      "source_files": [
+        "results/latency_footprint.csv"
+      ],
+      "data_status": "VERIFIED_REAL",
+      "suggested_ieee_caption": "End-to-end p95 scan-to-alert latency (A) and peak heap allocation delta (B) of SentinelShield across 10, 50, and 120 monitored APs.",
+      "sha256": "0eb94440320d9c142761b764347e7599a8a12e5a559407104d714109aff84169"
+    },
+    "fig07_confusion_matrices": {
+      "file_png": "results/paper_figures_bw/fig07_confusion_matrices.png",
+      "file_pdf": "results/paper_figures_bw/fig07_confusion_matrices.pdf",
+      "paper_section": "Section V-A (Confusion Matrix Breakdown)",
+      "chart_type": "confusion_matrix",
+      "source_files": [
+        "results/selftest/cv_per_fold.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Pooled confusion matrices across grouped 3-fold cross-validation (2 seeds) comparing Isolation Forest alone (A) and SentinelShield Hybrid Stacked Ensemble (B).",
+      "sha256": "e7d7f1b93bb142a808546c02499850c55cdb1fad68e935c38c9023ad705fa647"
+    },
+    "fig08_xai_importance_bar": {
+      "file_png": "results/paper_figures_bw/fig08_xai_importance_bar.png",
+      "file_pdf": "results/paper_figures_bw/fig08_xai_importance_bar.pdf",
+      "paper_section": "Section V-E (Explainable AI & Occlusion Fidelity)",
+      "chart_type": "horizontal_bar",
+      "source_files": [
+        "permutation_importance.json",
+        "results/selftest/heldout_permutation_importance.json",
+        "results/xai_correlation_audit.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Permutation importance of core wireless parameters on saved and held-out models, annotated with local_occlusion vs. exact permutation Shapley rank correlation.",
+      "sha256": "1088066b489324a1ba826c65187ead77e606db0412f8c0bce5778a4b90e63256"
+    },
+    "fig09_window_imbalance_twoline": {
+      "file_png": "results/paper_figures_bw/fig09_window_imbalance_twoline.png",
+      "file_pdf": "results/paper_figures_bw/fig09_window_imbalance_twoline.pdf",
+      "paper_section": "Section V-F (Sensitivity to Windowing and Class Imbalance)",
+      "chart_type": "two_line_sensitivity",
+      "source_files": [
+        "results/temporal_window_sweep.csv",
+        "results/imbalance_metrics.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Temporal sliding-window confirmation sweep (A) and severe class-imbalance robustness across 90:10, 95:5, and 99:1 ratios (B).",
+      "sha256": "da92d611a3a3c4fdea1e002fc85188634b8dcd19564bed210aefad3d92c3f191"
+    },
+    "fig10_beacon_padding_evasion": {
+      "file_png": "results/paper_figures_bw/fig10_beacon_padding_evasion.png",
+      "file_pdf": "results/paper_figures_bw/fig10_beacon_padding_evasion.pdf",
+      "paper_section": "Section V-B (Beacon-Padding Evasion Resilience)",
+      "chart_type": "grouped_bar",
+      "source_files": [
+        "results/ablation_metrics.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "Recall under Beacon-Padding Evasion (pad_beacon=True): static F0 (BFS<TSV) drops from 92.2% to 17.8%, whereas SentinelShield multi-parameter models sustain 98.9%\u2013100.0% recall.",
+      "sha256": "ce9d4b7c2dbd8c0c6e9a10be202b6a834185a8ebab50a7a3964e78e23740a236"
+    },
+    "fig11_rfe_pruning_twoline": {
+      "file_png": "results/paper_figures_bw/fig11_rfe_pruning_twoline.png",
+      "file_pdf": "results/paper_figures_bw/fig11_rfe_pruning_twoline.pdf",
+      "paper_section": "Section V-E (RFE Feature-Pruning Stability)",
+      "chart_type": "two_line",
+      "source_files": [
+        "results/rfe_pruning_curve.csv"
+      ],
+      "data_status": "PRELIMINARY_SELFTEST",
+      "suggested_ieee_caption": "In-fold Recursive Feature Elimination (RFE) curve showing F1-Score and MCC stability from 19 features down to k=4 and k=2.",
+      "sha256": "7ec68816e8c11c9fe883afcd2cf7cabb5c091e1cd180cd9981bc15e953a762f4"
+    }
+  }
+}

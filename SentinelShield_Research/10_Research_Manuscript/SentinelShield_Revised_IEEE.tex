@@ -1,0 +1,166 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+
+\begin{document}
+
+\title{SentinelShield: A Hybrid Multi-Parameter Wi-Fi Detection Framework for Evil Twin Attacks with Multi-Access-Point False-Alarm Analysis}
+
+\author{\IEEEauthorblockN{Om Nawgire, Raj Mhatre, and Shubham Mutgekar}
+\IEEEauthorblockA{\textit{Department of Computer Application, Pillai HOC College of Engineering and Technology (Autonomous)}\\
+Rasayani, Maharashtra 410207, India\\
+(Prepared for Supervisor Review -- Physical Multi-Site Collection Pending)}}
+
+\maketitle
+
+\begin{abstract}
+Public Wi-Fi networks remain vulnerable to Rogue Access Point (RAP) and Evil Twin (ET) impersonation attacks that operate at the IEEE 802.11 access layer before upper-layer encryption activates. This paper presents a rigorous engineering, empirical, and statistical evaluation of \textbf{SentinelShield}, a 100\% local, zero-cloud \textbf{Multi-Parameter Wi-Fi Detection Framework} for commodity Windows and Linux wireless adapters. Rather than claiming premature real-world accuracy from synthetic fixtures, we enforce strict separation between (i) reproduced offline semi-synthetic benchmarks (230 records: 140 baseline observations and 90 generated threat variants across 80 unique SSIDs evaluated over 10 SSID-grouped five-fold splits), (ii) independently verified physical captures (currently zero field \texttt{Fake} records on disk; fail-closed gate active), and (iii) a proposed 60-pair (120-window) multi-site field protocol. Under the offline benchmark, upgrading from single-parameter RSSI (\texttt{RF1\_Signal}: 83.22\% accuracy, 80.89\% recall, 15.29\% overall FPR) to five-feature Random Forest (\texttt{RF5}) elevates accuracy to 93.13\% and recall to 92.22\% (Seed 42 McNemar $p = 0.0161$). Crucially, subgroup dissection uncovers an \emph{error-inversion paradox}: \texttt{AP\_Count} structural skew (Gini importance $0.3129$, KS $= 0.5857$, $p = 5.5\times 10^{-18}$) eliminates single-AP false alarms (21.10\% $\rightarrow$ 0.00\%) while more than doubling legitimate multi-AP false positives (7.07\% $\rightarrow$ 15.17\%), yielding an analytical case-mix crossover at $q = 55.3\%$ multi-AP density. Furthermore, five-feature stacking (\texttt{Stack5}: 93.09\%, McNemar $p = 1.00$ vs \texttt{RF5}) shows no statistical gain over \texttt{RF5}, and cold-start live client fusion (\texttt{Client5\_Fusion}, \texttt{ml=0.03}) yields 0.00\% recall without prior baseline enrollment---establishing exact prerequisites for our pending 60-pair multi-site field study.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Evil Twin Attack, Rogue Access Point, Multi-Parameter Wi-Fi Detection Framework, Multi-AP False-Positive Rate, Stacked Ensemble, Subgroup Error Inversion, Group Cross-Validation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Public IEEE 802.11 deployments in campuses, cafes, and offices allow adversary-controlled radios to broadcast cloned SSIDs, forged BSSIDs, matched operating channels, and downgraded security policies prior to IP-layer routing \cite{anuradha2026client,banakh2026passive}. Existing literature approaches frequently optimize single-environment classification accuracy without disaggregating false alarms between single-AP scenarios and legitimate multi-AP enterprise topologies \cite{banakh2026passive,dasilva2023analysis}.
+
+To establish scientifically defensible evaluation prior to external peer review, this revised manuscript isolates: (1) verified static codebase inspection, (2) reproduced 14-model offline semi-synthetic benchmarks across 10 SSID-grouped cross-validation partitions, (3) a forensic Multi-AP false-positive root-cause investigation, and (4) an explicit, fail-closed 60-pair physical collection roadmap awaiting experimental telemetry.
+
+\section{Related Work}
+Recent IEEE 802.11 rogue-AP and Evil Twin detection research spans four directions:
+\begin{enumerate}
+\item \textbf{Passive Radio & Structural Indicators:} Alotaibi and Elleithy \cite{alotaibi2015empirical} introduced passive beacon frame size (BFS) thresholding, while Tang et al. \cite{tang2017exploiting} and Banakh et al. \cite{banakh2023knn,banakh2026passive} studied RSSI signal-history and KNN detectors, demonstrating sensitivity to pedestrian occupancy and beamforming shifts.
+\item \textbf{Hardware Sensor Arrays & Active Probing:} Banakh et al. \cite{banakh2024data,banakh2026future} employed multi-node sensor grids and session-grouped validation; Seo et al. \cite{seo2020enhancing} relied on receiver clock skew, and Ueda et al. \cite{ueda2023client} leveraged active traffic-load RTT checks unavailable in standard passive OS scans.
+\item \textbf{AWID2/AWID3 Tabular & Hybrid ML:} Chatzoglou et al. \cite{chatzoglou2021awid3} released AWID3; da Silva et al. \cite{dasilva2023analysis}, Nanayakkara et al. \cite{nanayakkara2024enhanced}, and Anuradha et al. \cite{anuradha2026client} applied supervised feature selection and client-side XGBoost/SVM/RF classifiers.
+\item \textbf{Spatial Integrity & Ensemble Foundations:} Liu and Papadimitratos \cite{liu2024position} formulated RAIM-inspired AP subset consistency, paired here with Random Forest \cite{breiman2001random}, KNN \cite{cover1967nearest}, unsupervised Isolation Forest \cite{liu2008isolation}, stacked generalization \cite{wolpert1992stacked}, K-means SMOTE \cite{douzas2018improving}, and McNemar paired tests \cite{mcnemar1947note}.
+\end{enumerate}
+
+\section{Research Gap}
+Despite high offline benchmark accuracy reported in prior studies \cite{anuradha2026client,dasilva2023analysis,nanayakkara2024enhanced}, four operational gaps remain unresolved:
+(i) dependence on external ESP32/sensor nodes or receiver timing unavailable via commodity OS scans \cite{seo2020enhancing,banakh2024data};
+(ii) conflation of offline multi-feature simulator scores with cold-start live client thresholds;
+(iii) lack of disaggregated Single-AP vs.\ Multi-AP false-positive analysis explaining why adding multi-parameter features increases false alarms on legitimate enterprise networks; and
+(iv) absence of paired session-disjoint evaluation protocols separating pilot tuning from multi-site validation \cite{banakh2026future}.
+
+\section{Research Objectives}
+This study addresses four measurable research objectives:
+\begin{itemize}
+\item \textbf{RO1:} Conduct a source-to-claim verification audit of the SentinelShield Multi-Parameter Wi-Fi Detection Framework (\texttt{paper-artifact} branch) verifying strict zero-cloud execution and dataset fail-closed gates.
+\item \textbf{RO2:} Independently reproduce all seven core classifiers and ablation tiers across 10 SSID-grouped partitions with zero preprocessing leakage.
+\item \textbf{RO3:} Diagnose the causal mechanism behind Multi-AP false-positive elevation and derive analytical case-mix crossover bounds.
+\item \textbf{RO4:} Design a fail-closed 60-pair (120-window) multi-site physical collection protocol balancing \texttt{SingleAP}/\texttt{MultiAP} and \texttt{Stable}/\texttt{Changing} conditions.
+\end{itemize}
+
+\section{Proposed Methodology}
+SentinelShield integrates four local metadata layers inside a deterministic client pipeline:
+(1) passive OS radio discovery (\texttt{FastWiFiScanner}, multi-mode Fast/Balanced/Deep cycles);
+(2) persistent BSSID/SSID baseline tracking (\texttt{WiFiFingerprintStore});
+(3) sliding-window temporal RSSI drift analysis (\texttt{TemporalAnalyzer}); and
+(4) hybrid ML classification plus weighted evidence fusion (\texttt{ml\_ensemble.py}, \texttt{EvidenceFusion}).
+
+Under the five-feature production ML contract (\texttt{ensemble\_contract.py}), each AP observation vector $\mathbf{x}_i = [\text{RSSI}, \text{Channel}, \text{Security}, \text{AP\_Count}, \text{Signal\_Variance}]^T$ feeds three base learners---Random Forest $P_{\text{RF}}$, KNN $P_{\text{KNN}}$, and Legit-only Isolation Forest score $s_{\text{IF}}$---which combine inside a calibrated Logistic Regression meta-learner (\texttt{Stack5}) paired with Median Absolute Deviation (MAD) thresholds. All scalers, encoders, K-Means SMOTE oversamplers \cite{douzas2018improving}, and normal-only Isolation Forests fit strictly inside training folds.
+
+\section{System Architecture}
+The local \texttt{paper-artifact} framework executes wholly client-side with zero cloud telemetry:
+\texttt{ScanController} coordinates \texttt{FastWiFiScanner} $\rightarrow$ parallel structural/temporal enrichment (\texttt{WiFiFingerprintStore}, \texttt{TemporalAnalyzer}) $\rightarrow$ \texttt{ExistingModelEvidence} (RF + KNN + IF $\rightarrow$ LR) $\rightarrow$ \texttt{EvidenceFusion} and deterministic \texttt{local\_occlusion} explainability (\texttt{xai\_explain.py}) $\rightarrow$ local SQLite audit storage and eight-view Streamlit SOC console.
+
+\section{Implementation}
+Core production modules occupy 19 primary and 41 supporting Python files under \texttt{SentinelShield-WiFi-Threat-Detection/} using \texttt{scikit-learn} \cite{pedregosa2011scikit} (runtime \texttt{1.9.0}, noting \texttt{model\_card.json} originally built under \texttt{1.9.1}). Crucially, runtime inspection confirms two essential behavioral guardrails:
+(a) \texttt{evaluation.py} fails closed with \texttt{METRICS\_WITHHELD} whenever verified physical \texttt{Fake} AP records or $\ge 3$ \texttt{site\_id} tags are absent; and
+(b) \texttt{xai\_explain.py} implements audited \texttt{local\_occlusion} perturbation against \texttt{explanation\_baseline.pkl}, not unverified live TreeSHAP.
+
+\section{Experimental Setup}
+\subsection{Audited Semi-Synthetic Offline Benchmark (Reproduced)}
+The existing offline benchmark comprises 230 observations across 80 unique SSIDs: 140 baseline records from \texttt{training\_dataset.csv} (82 \texttt{SingleAP} with $\text{AP\_Count}=1$; 58 \texttt{MultiAP} with $\text{AP\_Count}\ge 2$) paired with 90 simulated \texttt{Fake} attack vectors. Evaluation executes 10 \texttt{StratifiedGroupKFold} 5-fold runs (split seeds 42--51) grouped strictly by SSID, applying in-fold K-Means SMOTE for supervised learners and Legit-only training for Isolation Forest.
+
+\subsection{Proposed Multi-Site Physical Experimental Protocol (Pending Data)}
+Because \texttt{data/processed/clean\_wifi\_dataset.csv} holds 0 physical rows, Section IX of the project protocol specifies: 10 isolated pilot sessions (\texttt{P01-P10}, 20 windows) plus 60 paired main sessions (\texttt{S01-S60}, 120 non-overlapping 60s windows, $\ge 6$ passive readings/window) distributed equally across \texttt{Stable+SingleAP} (15), \texttt{Stable+MultiAP} (15), \texttt{Changing+SingleAP} (15), and \texttt{Changing+MultiAP} (15) across $\ge 3$ sites with independent hardware verification.
+
+\section{Experimental Results}
+\textbf{Mandatory Reporting Separation:} Values in Table~\ref{tab:results} reflect \emph{reproduced offline semi-synthetic benchmarks only}. Independently verified physical field evaluation remains \textbf{Awaiting experimental data}.
+
+\begin{table}[htbp]
+\caption{Reproduced 10-Split Offline Semi-Synthetic Performance (230 Rows, 80 SSIDs)}
+\label{tab:results}
+\centering
+\scriptsize
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Err. & Acc\% & Rec\% & F1\% & FPR\% & Multi-AP FPR\% \\
+\midrule
+Size\_BFS \cite{alotaibi2015empirical} & 30.7 & 86.65 & 86.67 & 83.54 & 13.36 & 10.86 \\
+RF1\_Signal & 38.6 & 83.22 & 80.89 & 79.05 & 15.29 & 7.07 \\
+RF3\_SigChSec & 53.3 & 76.83 & 76.00 & 71.94 & 22.64 & 14.48 \\
+RF4C\_PlusAPCount & 18.5 & 91.96 & 91.89 & 89.93 & 8.00 & 19.31 \\
+RF4V\_PlusSigVar & 25.0 & 89.13 & 91.33 & 86.80 & 12.29 & 13.62 \\
+\textbf{RF5 (5-Feat)} & 15.8 & 93.13 & 92.22 & 91.31 & 6.29 & 15.17 \\
+KNN5 & 29.4 & 87.22 & 86.22 & 84.08 & 12.14 & 19.14 \\
+IF5 & 88.4 & 61.57 & 93.33 & 65.52 & 58.86 & 93.97 \\
+RF\_KNN5 & 21.3 & 90.74 & 91.11 & 88.51 & 9.50 & 19.83 \\
+\textbf{Stack5} & 15.9 & 93.09 & 92.89 & 91.32 & 6.79 & 15.86 \\
+Client5\_Fusion & 90.0 & 60.87 & 0.00 & 0.00 & 0.00 & 0.00 \\
+Fusion21 (21-Attr) & 0.0 & 100.00 & 100.00 & 100.00 & 0.00 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{../09_Graphs_and_Tables/fig01_7model_comparison_bar.png}
+\caption{Accuracy, recall, overall FPR, and Multi-AP subgroup FPR across reproduced models over 10 SSID-grouped splits.}
+\label{fig:comp}
+\end{figure}
+
+\section{Comparative Analysis}
+Comparing five-feature learners against baselines reveals three critical insights (Fig.~\ref{fig:comp}):
+First, \texttt{RF5} (93.13\% Acc, ROC-AUC 0.9807, latency 0.2911 ms/row) clearly outperforms single-signal \texttt{RF1\_Signal} (83.22\%) and passive BFS thresholding \texttt{Size\_BFS} (86.65\%). Second, \texttt{Stack5} (93.09\% Acc, 91.32\% F1) matches \texttt{RF5} essentially identically (error difference $+0.1$). Third, \texttt{Client5\_Fusion} returns 0.00\% recall on held-out unseen SSIDs lacking pre-enrolled baselines because production ML evidence weight is \texttt{0.03}, sharply contrasting with simulator-only \texttt{Fusion21} (100.00\% Acc using 21 generated attributes).
+
+\section{Multi-AP False-Positive Analysis}
+Disaggregating negative observations ($n=140$: 82 Single-AP vs.\ 58 Multi-AP) explains the Multi-AP paradox (Fig.~\ref{fig:multiap}):
+\begin{itemize}
+\item \textbf{Class-Distribution Confounding:} Every generated \texttt{Fake} sample ($90/90 = 100\%$) satisfies $\text{AP\_Count} \ge 2$, whereas $58.57\%$ ($82/140$) of \texttt{Legit} baselines satisfy $\text{AP\_Count}=1$. Kolmogorov-Smirnov separation reaches $\text{KS} = 0.5857$ ($p = 5.5\times 10^{-18}$), elevating \texttt{AP\_Count} to 31.29\% Gini importance in \texttt{RF5}.
+\item \textbf{Subgroup Error Inversion:} Adding \texttt{AP\_Count} (\texttt{RF4C}) eliminates Single-AP false alarms (21.10\% $\rightarrow$ 0.00\%) while elevating Multi-AP FPR from 7.07\% to 19.31\% (15.17\% in \texttt{RF5}).
+\item \textbf{Analytical Crossover Bound:} Reweighting overall FPR by multi-AP share $q \in [0, 1]$ via $F(q) = (1-q)\text{FPR}_{\text{Single}} + q\text{FPR}_{\text{Multi}}$ reveals an exact Seed-42 crossover at $q = 55.3\%$. For realistic enterprise corridors where $q \ge 75\%$, \texttt{RF5} incurs worse overall FPR than \texttt{RF1\_Signal} in 7 of 10 splits (mean 14.22\% vs.\ 8.15\%).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{../09_Graphs_and_Tables/fig03_single_vs_multi_ap_ablation.png}
+\caption{Ablation trajectory across Single-AP and Multi-AP subgroups illustrating AP\_Count error inversion.}
+\label{fig:multiap}
+\end{figure}
+
+\section{Statistical Analysis}
+All 10 partitions resample the same 230 observations and therefore measure split sensitivity rather than 10 independent studies. On held-out Seed-42 predictions (paired across identical AP observations):
+\begin{itemize}
+\item \texttt{RF5} vs.\ \texttt{RF1\_Signal}: Exact McNemar $p = 0.0161$ (31 \texttt{RF5}-only correct vs.\ 14 \texttt{RF1}-only correct), 10k SSID cluster-bootstrap recall difference 95\% CI $[+3.49, +22.47]$ pp.
+\item \texttt{Stack5} vs.\ \texttt{RF5}: Exact McNemar $p = 1.0000$ (1 vs.\ 0 discordant predictions; 4 splits better, 3 tied, 3 worse), confirming no statistically significant difference on five inputs.
+\item Validation-calibrated thresholds targeting $\le 5\%$ FPR inside inner splits still produce outer test FPR overshoots up to 10.71\% (\texttt{RF5}/Fold 1) and 13.79\% (\texttt{Stack5}/Fold 3).
+\end{itemize}
+
+\section{Discussion}
+Our investigation resolves an apparent contradiction common in wireless IDS papers: multi-parameter features boost headline accuracy (`+9.91` pp here) even while degrading operational reliability in multi-AP environments whenever the minority threat class correlates spuriously with multi-BSSID visibility. Equal pairing of `SingleAP` ($n=30$) and `MultiAP` ($n=30$) lab sessions in the upcoming field protocol directly breaks this artifact.
+
+\section{Limitations and Threats to Validity}
+\begin{enumerate}
+\item \textbf{Semi-Synthetic Scope:} Offline results reflect 140 baseline rows plus 90 generated threats; zero real physical \texttt{Fake} AP traces currently reside in \texttt{clean\_wifi\_dataset.csv}.
+\item \textbf{Cold-Start Fusion Gap:} \texttt{Client5\_Fusion} cannot fire on un-enrolled SSIDs from ML evidence alone (\texttt{ml=0.03}).
+\item \textbf{Environment Skew:} Production \texttt{model\_card.json} notes \texttt{scikit-learn 1.9.1} while inspected runtime executes \texttt{1.9.0}.
+\end{enumerate}
+
+\section{Conclusion and Future Scope}
+SentinelShield delivers a reproducible, zero-cloud Multi-Parameter Wi-Fi Detection Framework with rigorous fail-closed dataset guards and transparent multi-AP diagnostics. Immediate future work executes the supervisor-approved 10-pilot (\texttt{P01-P10}) and 60-pair (\texttt{S01-S60}) multi-site measurement campaign across $\ge 3$ locations, re-evaluating Arm A vs.\ Arm B with zero label leakage before formal IEEE/Springer submission.
+
+\section{Acknowledgment}
+The authors acknowledge faculty guidance from the Department of Computer Application, PHCET Rasayani. Pending field data collection awaits formal institutional testbed approval.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

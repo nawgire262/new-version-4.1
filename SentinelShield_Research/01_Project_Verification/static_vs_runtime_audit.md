@@ -1,0 +1,9 @@
+# Static Code Verification vs. Runtime Verification Audit
+
+| Aspect | Static Source Verification (Inspected Directly) | Runtime / Execution Verification (Executed & Logged) | Pending Physical Hardware Verification |
+|---|---|---|---|
+| **Repository Scope & Hygiene** | Confirmed `paper-artifact` branch structure (`19` core, `41` supporting, `18` test files); `tests/test_paper_hygiene.py` rules confirmed. | Executed benchmark and figure/ref scripts cleanly in `SentinelShield_Research/`. (`pytest` verification will run during final packaging). | None |
+| **Feature Extraction Contract** | Verified `ensemble_contract.py` defines canonical 5 inputs (`RSSI`, `Channel`, `Security`, `AP_Count`, `Signal_Variance`). | Verified exact column ingestion and in-fold encoding across all 10 `StratifiedGroupKFold` runs (`task-2825`, exit `0`). | Live Windows/Linux driver variance across 3+ physical campus/enterprise sites |
+| **Stacking Ensemble (`ml_ensemble.py`)** | Verified RF + KNN + Legit-only Isolation Forest feeding Logistic Regression meta-learner. | Reproduced all 14 configurations (`Size_BFS`, `RF1`, `RF3`, `RF4C`, `RF4V`, `RF5`, `KNN5`, `IF5`, `RF_KNN5`, `Stack5`, `Client5_Fusion`, `RF21`, `Stack21`, `Fusion21`) across 10 seeds (`42..51`). | Real-world ROC-AUC / PR-AUC under unseen hardware twin attacks |
+| **XAI (`xai_explain.py`)** | Verified live dashboard path runs `local_occlusion` against `explanation_baseline.pkl`, NOT live `TreeSHAP`. | Offline `local_occlusion` vs Shapley comparison documented as prior artifact insight; offline runtime intact. | Analyst triage timing study on real incident alerts |
+| **Fail-Closed Evaluation (`evaluation.py`)** | Inspected fail-closed logic checking real `Fake` presence and `site_id >= 3`. | Confirmed `data/processed/clean_wifi_dataset.csv` is 0 data rows (`METRICS_WITHHELD`); `validate_experimental_dataset.py` also fails closed. | Full end-to-end exit `0` run on verified `S01-S60` field CSV |

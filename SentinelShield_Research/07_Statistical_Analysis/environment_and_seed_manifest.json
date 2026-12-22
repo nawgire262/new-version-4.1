@@ -1,0 +1,31 @@
+{
+  "generated_utc": "2026-12-14T17:01:31.070935+00:00",
+  "python_version": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "scikit_learn": "1.9.0",
+  "scipy": "1.18.0",
+  "numpy": "2.5.1",
+  "pandas": "3.0.3",
+  "git_branch": "paper-artifact",
+  "git_commit": "31b28e20bc4dd856d40857c180adb216a374e3da",
+  "dataset_seed": 42,
+  "split_seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "n_rows": 230,
+  "n_legit": 140,
+  "n_fake": 90,
+  "n_unique_ssids": 80,
+  "single_ap_negatives": 82,
+  "multi_ap_negatives": 58,
+  "multi_ap_positives": 90
+}

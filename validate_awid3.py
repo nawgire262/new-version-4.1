@@ -14,6 +14,7 @@ FPR, inference_ms) to `results/awid3_validation_metrics.csv`.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import time
 from typing import Any
@@ -169,6 +170,14 @@ def evaluate_awid3_dataframe(
         if not fold_store[name]:
             continue
         summary = ab.summarize_fold_metrics(f"{dataset_label}_Mgmt_Only", name, fold_store[name])
+        summary["model"] = name
+        summary["accuracy"] = summary.get("accuracy_mean", 0.0)
+        summary["precision"] = summary.get("precision_mean", 0.0)
+        summary["recall"] = summary.get("recall_mean", 0.0)
+        summary["f1"] = summary.get("f1_mean", 0.0)
+        summary["pr_auc"] = summary.get("pr_auc_mean", 0.0)
+        summary["mcc"] = summary.get("mcc_mean", 0.0)
+        summary["fpr"] = summary.get("fpr_mean", 0.0)
         summary["inference_ms"] = round(float(np.mean(time_store[name])), 4) if time_store[name] else 0.0
         summary["dataset_name"] = dataset_label
         summary["data_source"] = data_source_tag
@@ -178,10 +187,41 @@ def evaluate_awid3_dataframe(
         rows.append(summary)
 
     out_df = pd.DataFrame(rows)
+    canonical_cols = ["model", "accuracy", "precision", "recall", "f1", "pr_auc", "mcc", "fpr", "inference_ms"]
+    ordered_cols = canonical_cols + [c for c in out_df.columns if c not in canonical_cols]
+    out_df = out_df[ordered_cols]
     if out_csv is not None:
         out_csv.parent.mkdir(parents=True, exist_ok=True)
         out_df.to_csv(out_csv, index=False)
     return out_df
+
+
+def evaluate_awid3_directory(
+    data_dir: str | Path,
+    n_splits: int = 5,
+    seed: int = 42,
+    out_csv: Path | None = None,
+    dataset_label: str = "AWID3",
+) -> pd.DataFrame:
+    """Load real AWID3 CSV extracts from `data_dir` (fail-closed if absent) and run GroupKFold evaluation."""
+    dir_path = Path(str(data_dir).strip())
+    if not str(data_dir).strip() or not dir_path.exists():
+        raise FileNotFoundError(f"AWID3_DATA_MISSING: directory not found: '{data_dir}'")
+    csv_files = sorted(p for p in dir_path.rglob("*.csv") if p.is_file())
+    if not csv_files:
+        raise FileNotFoundError(f"AWID3_DATA_MISSING: no *.csv files found inside '{dir_path}'")
+
+    frames = [pd.read_csv(p, on_bad_lines="skip") for p in csv_files]
+    raw_df = pd.concat(frames, ignore_index=True, sort=False)
+    target = out_csv or (RESULTS_DIR / "awid3_validation.csv")
+    return evaluate_awid3_dataframe(
+        raw_df,
+        n_splits=n_splits,
+        seed=seed,
+        out_csv=target,
+        dataset_label=dataset_label,
+        data_source_tag=f"external_dir:{dir_path.name}({len(csv_files)}_files)",
+    )
 
 
 def evaluate_awid3_file(
@@ -255,26 +295,46 @@ def run_unified_awid_suite(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate SentinelShield on AWID3 & AWID2 802.11 management-frame data.")
     parser.add_argument("csv_path", nargs="?", default=None, help="Optional AWID3/real-capture CSV file.")
+    parser.add_argument("--data-dir", nargs="?", const="", default=None, help="Directory of real AWID3 CSV extracts (falls back to AWID3_DIR env).")
+    parser.add_argument("--out", default=None, help="Output CSV path (default: results/awid3_validation_metrics.csv).")
     parser.add_argument("--awid2-csv", default=None, help="Optional AWID2 (AWID-CLS-R) CSV file.")
     parser.add_argument("--benchmark-all", action="store_true", help="Run unified AWID3 + AWID2 management-frame suite.")
     parser.add_argument("--folds", type=int, default=5, help="Number of GroupKFold splits (default: 5).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     args = parser.parse_args(argv)
 
-    if args.csv_path and not args.benchmark_all and not args.awid2_csv:
-        df = evaluate_awid3_file(args.csv_path, n_splits=args.folds, seed=args.seed)
+    out_path = Path(args.out) if args.out else None
+
+    if args.data_dir is not None:
+        data_dir = args.data_dir or os.environ.get("AWID3_DIR", "")
+        try:
+            df = evaluate_awid3_directory(
+                data_dir,
+                n_splits=args.folds,
+                seed=args.seed,
+                out_csv=out_path or (RESULTS_DIR / "awid3_validation.csv"),
+            )
+        except FileNotFoundError as exc:
+            print(f"AWID3_BLOCKED: {exc}")
+            return 2
+        saved_path = out_path or (RESULTS_DIR / "awid3_validation.csv")
+    elif args.csv_path and not args.benchmark_all and not args.awid2_csv:
+        saved_path = out_path or (RESULTS_DIR / "awid3_validation_metrics.csv")
+        df = evaluate_awid3_file(args.csv_path, n_splits=args.folds, seed=args.seed, out_csv=saved_path)
     else:
+        saved_path = out_path or (RESULTS_DIR / "awid3_validation_metrics.csv")
         df = run_unified_awid_suite(
             awid3_csv=args.csv_path,
             awid2_csv=args.awid2_csv,
             n_splits=args.folds,
             seed=args.seed,
+            out_csv=saved_path,
         )
 
     print("=== Unified AWID3 + AWID2 Management-Frame Benchmark ===")
-    cols = ["dataset_name", "configuration", "accuracy_fmt", "precision_fmt", "recall_fmt", "f1_fmt", "pr_auc_fmt", "mcc_fmt", "roc_auc_fmt", "inference_ms"]
+    cols = ["model", "accuracy", "precision", "recall", "f1", "pr_auc", "mcc", "fpr", "inference_ms"]
     print(df[cols].to_string(index=False))
-    print(f"Saved: {RESULTS_DIR / 'awid3_validation_metrics.csv'}")
+    print(f"Saved: {saved_path}")
     return 0
 
 

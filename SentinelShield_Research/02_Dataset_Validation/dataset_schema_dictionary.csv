@@ -1,0 +1,25 @@
+column_name,dtype,required,description,validation_rule
+session_id,string,True,"Unique identifier linking a paired lab trial (e.g., S20261215_01)",Not empty; format P01..P10 or S01..S60
+window_id,string,True,Unique 60s window ID (`<session_id>_LEG` or `<session_id>_IMI`),Unique across entire dataset
+study_phase,enum,True,Whether window belongs to `pilot` (P01-P10) or `main` (S01-S60),"In `{pilot, main}`; keep strictly separate"
+window_role,enum,True,Independent hardware log role,"In `{Legitimate, Imitation}`"
+signal_condition,enum,True,RF condition per protocol schedule,"In `{Stable, Changing}`"
+ap_setting,enum,True,Verified legitimate topology,"In `{SingleAP, MultiAP}`"
+site_id,string,True,Authorized laboratory or building code,>=3 distinct sites for multi-site eval
+start_utc,iso8601,True,Window start UTC timestamp,ISO-8601 UTC
+end_utc,iso8601,True,Window end UTC timestamp (`end - start >= 60s`),No overlap within session
+reading_count,int,True,Timestamped passive observations inside 60s window,>= 6 valid readings required
+ssid,string,True,Target network name (anonymized code permitted),Non-empty
+bssid,mac,True,Canonical uppercase BSSID `AA:BB:CC:DD:EE:FF`,Not synthetic textbook MAC prefix
+rssi_median_dbm,float,True,Median RSSI inside window (dBm),"Range [-100.0, -10.0]"
+rssi_std_db,float,True,Sample std dev of RSSI in window (dB),>= 0.0
+rssi_range_db,float,True,Max minus min RSSI in window (dB),>= 0.0
+rssi_trend_db_per_min,float,True,Linear slope of RSSI within window,Finite float
+channel_num,int,True,IEEE 802.11 channel number (separate from MHz!),Valid 2.4/5/6 GHz channel
+frequency_mhz,float,True,"Center frequency in MHz (converted cleanly, never kHz)","In [2400, 7125]"
+security_mode,enum,True,Advertised security suite,"In `{OPEN, WEP, WPA, WPA2, WPA3}`"
+observed_ap_count,int,True,Observed distinct BSSIDs sharing SSID in window,>= 1
+prior_allowlist,bool,True,Pre-enrolled baseline match frozen before testing,"In `{0, 1}`"
+independent_verifier_id,string,True,Second reviewer / independent equipment log ID,Cannot match collector or model output
+exclusion_status,enum,True,QA inclusion gate outcome,"In `{Accepted, Excluded}`"
+exclusion_reason,string,False,"Mandatory text if Excluded (missing window, <6 readings, etc.)",Non-empty when Excluded

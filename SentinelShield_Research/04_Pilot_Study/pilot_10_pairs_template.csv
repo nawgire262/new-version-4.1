@@ -1,0 +1,21 @@
+session_id,window_id,planned_day,study_phase,signal_condition,ap_setting,window_role,reading_count,independent_verifier_id,exclusion_status
+P01,P01_LEG,Day 03,pilot,Stable,SingleAP,Legitimate,,,PENDING_PILOT
+P01,P01_IMI,Day 03,pilot,Stable,SingleAP,Imitation,,,PENDING_PILOT
+P02,P02_LEG,Day 03,pilot,Stable,MultiAP,Legitimate,,,PENDING_PILOT
+P02,P02_IMI,Day 03,pilot,Stable,MultiAP,Imitation,,,PENDING_PILOT
+P03,P03_LEG,Day 03,pilot,Changing,SingleAP,Legitimate,,,PENDING_PILOT
+P03,P03_IMI,Day 03,pilot,Changing,SingleAP,Imitation,,,PENDING_PILOT
+P04,P04_LEG,Day 03,pilot,Changing,MultiAP,Legitimate,,,PENDING_PILOT
+P04,P04_IMI,Day 03,pilot,Changing,MultiAP,Imitation,,,PENDING_PILOT
+P05,P05_LEG,Day 03,pilot,Stable,SingleAP,Legitimate,,,PENDING_PILOT
+P05,P05_IMI,Day 03,pilot,Stable,SingleAP,Imitation,,,PENDING_PILOT
+P06,P06_LEG,Day 04,pilot,Stable,MultiAP,Legitimate,,,PENDING_PILOT
+P06,P06_IMI,Day 04,pilot,Stable,MultiAP,Imitation,,,PENDING_PILOT
+P07,P07_LEG,Day 04,pilot,Changing,SingleAP,Legitimate,,,PENDING_PILOT
+P07,P07_IMI,Day 04,pilot,Changing,SingleAP,Imitation,,,PENDING_PILOT
+P08,P08_LEG,Day 04,pilot,Changing,MultiAP,Legitimate,,,PENDING_PILOT
+P08,P08_IMI,Day 04,pilot,Changing,MultiAP,Imitation,,,PENDING_PILOT
+P09,P09_LEG,Day 04,pilot,Stable,SingleAP,Legitimate,,,PENDING_PILOT
+P09,P09_IMI,Day 04,pilot,Stable,SingleAP,Imitation,,,PENDING_PILOT
+P10,P10_LEG,Day 04,pilot,Stable,MultiAP,Legitimate,,,PENDING_PILOT
+P10,P10_IMI,Day 04,pilot,Stable,MultiAP,Imitation,,,PENDING_PILOT

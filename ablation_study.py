@@ -1708,15 +1708,62 @@ def run_rfe_pruning_curve(
     return results
 
 
+def load_real_ablation_dataset(csv_path: str | Path) -> pd.DataFrame:
+    """Load verified multi-site Legit+Fake field captures without synthetic AttackSimulator injection."""
+    path = Path(csv_path)
+    if not path.is_file() or path.stat().st_size == 0:
+        raise FileNotFoundError(f"REAL_DATASET_MISSING: '{path}' does not exist or is empty.")
+    raw = pd.read_csv(path, dtype={"BSSID": "string"})
+    if raw.empty or "Label" not in raw.columns:
+        raise ValueError(f"REAL_DATASET_BLOCKED: '{path}' contains 0 labeled rows.")
+    lbls = raw["Label"].astype(str).str.strip().str.title()
+    if lbls.nunique() < 2 or not {"Legit", "Fake"}.issubset(set(lbls.unique())):
+        raise ValueError(f"REAL_DATASET_BLOCKED: '{path}' must contain both Legit and Fake rows; found {sorted(lbls.unique())}.")
+
+    analyzer = AdvancedThreatAnalyzer()
+    df = raw.copy()
+    df["Label"] = lbls
+    df["BSSID"] = df["BSSID"].fillna("00:00:00:00:00:00").astype(str).str.strip().str.upper()
+    df["SSID"] = df.get("SSID", pd.Series(["Hidden"] * len(df))).fillna("Hidden").astype(str).str.strip()
+    df["capture_session_id"] = df.get("capture_session_id", df.get("Session_ID", pd.Series(["sess_0"] * len(df)))).astype(str).str.strip()
+    df["Channel"] = pd.to_numeric(df.get("Channel", 6), errors="coerce").fillna(6).map(_mhz_to_channel)
+    df["RSSI"] = pd.to_numeric(df.get("RSSI", -65.0), errors="coerce").fillna(-65.0)
+    df["Security"] = df.get("Security", pd.Series(["WPA2"] * len(df))).fillna("WPA2").astype(str).str.upper()
+    df["AP_Count"] = pd.to_numeric(df.get("AP_Count", 1), errors="coerce").fillna(1).astype(int)
+    df["Signal_Var"] = pd.to_numeric(df.get("Signal_Var", 3.0), errors="coerce").fillna(3.0)
+    for col, default_val in (
+        ("temporal_rssi_drift", 1.5),
+        ("beacon_interval", 100),
+        ("supported_rates_count", 8),
+        ("cipher_suites_count", 1),
+        ("deauth_count", 0),
+        ("seq_delta", 2),
+        ("bfs", 220),
+        ("bfs_target_ap", 220),
+    ):
+        if col not in df.columns:
+            df[col] = default_val
+        else:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(default_val)
+    if "attack_type" not in df.columns:
+        df["attack_type"] = np.where(df["Label"] == "Legit", "legit", "real_fake_capture")
+    df["group_key"] = df["BSSID"].astype(str) + "::" + df["capture_session_id"].astype(str)
+    _enrich_group_features(df, analyzer)
+    return df
+
+
 # ---------------------------------------------------------------------------
 # Main Orchestrator
 # ---------------------------------------------------------------------------
-def run_ablation_suite(dry_run: bool = False, seed: int = 42) -> dict[str, Any]:
+def run_ablation_suite(dry_run: bool = False, seed: int = 42, real_dataset: str | Path | None = None) -> dict[str, Any]:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     n_splits = 2 if dry_run else 5
     shap_perms = 8 if dry_run else 32
 
-    df = build_ablation_dataset(seed=seed)
+    if real_dataset is not None:
+        df = load_real_ablation_dataset(real_dataset)
+    else:
+        df = build_ablation_dataset(seed=seed)
 
     std_rows, f1_per_fold, pooled_preds, y_all = run_standard_cv(df, n_splits=n_splits, seed=seed)
     pad_rows = run_beacon_padding_evasion(df, n_splits=n_splits, seed=seed)
@@ -1783,9 +1830,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run SentinelShield Feature & Model Ablation Study.")
     parser.add_argument("--dry-run", action="store_true", help="Run fast 2-fold smoke verification and output all results.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility.")
+    parser.add_argument("--real-dataset", default=None, help="Optional verified real multi-site CSV (e.g. data/processed/clean_wifi_dataset.csv).")
     args = parser.parse_args(argv)
 
-    summary = run_ablation_suite(dry_run=args.dry_run, seed=args.seed)
+    summary = run_ablation_suite(dry_run=args.dry_run, seed=args.seed, real_dataset=args.real_dataset)
     print("=== SentinelShield Ablation Study Complete ===")
     for k, v in summary.items():
         print(f"  {k}: {v}")
